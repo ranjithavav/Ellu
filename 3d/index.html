@@ -244,10 +244,10 @@ const gazeU={value:new THREE.Vector2()};
 function buildIris(o,E){
  const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.25,transparent:true,depthWrite:false,
   polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
- m.onBeforeCompile=sh=>{sh.uniforms.gaze=gazeU;
-  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vLid;varying float vSide;attribute vec2 eyeMask;varying float vMask;')
-   .replace('#include <begin_vertex>',`#include <begin_vertex>\nvLid=uv;vMask=eyeMask.x;vSide=position.x>${E.hx.toFixed(4)}?1.:-1.;`);
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vLid;varying float vSide;varying float vMask;uniform vec2 gaze;')
+ m.onBeforeCompile=sh=>{sh.uniforms.gaze=gazeU;sh.uniforms.skinMap={value:skinTex};
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vLid;varying float vSide;attribute vec2 eyeMask;varying vec2 vSkin;')
+   .replace('#include <begin_vertex>',`#include <begin_vertex>\nvLid=uv;vSkin=eyeMask;vSide=position.x>${E.hx.toFixed(4)}?1.:-1.;`);
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vLid;varying float vSide;varying vec2 vSkin;uniform vec2 gaze;uniform sampler2D skinMap;')
    .replace('#include <color_fragment>',`#include <color_fragment>
     vec2 p=vec2(vLid.x,1.-vLid.y);               // glTF flips V
     float R=${E.iris[2].toFixed(3)};
@@ -263,11 +263,17 @@ function buildIris(o,E){
     col=mix(col,vec3(1.),1.-smoothstep(.17-aa,.17+aa,length(p-h1)/R));
     col=mix(col,vec3(1.),1.-smoothstep(.08-aa,.08+aa,length(p-h2)/R));
     diffuseColor.rgb=col;
-    clip*=smoothstep(.45,.8,vMask);             // only where the painted eye is white: never outside the eye
+    // read the painted skin under this pixel: draw only on eye-white, so the edge follows the drawn outline
+    vec3 sk=pow(texture2D(skinMap,vSkin).rgb,vec3(1./2.2));
+    float mn=min(sk.r,min(sk.g,sk.b)),sat=max(sk.r,max(sk.g,sk.b))-mn;
+    clip*=smoothstep(.6,.7,mn)*(1.-smoothstep(.12,.2,sat));
     diffuseColor.a=clip*(1.-smoothstep(1.-aa,1.+aa,d));
     if(diffuseColor.a<.01)discard;`);};
  const G=o.geometry;
- if(!G.getAttribute('eyeMask'))G.setAttribute('eyeMask',G.getAttribute('uv1')||new THREE.Float32BufferAttribute(new Float32Array(G.attributes.position.count*2).fill(1),2));
+ if(!G.getAttribute('uv1'))return;              // older model without the skin map spots: keep the painted eyes
+ G.setAttribute('eyeMask',G.getAttribute('uv1'));
+ let skinTex=null,root=o;while(root.parent)root=root.parent;root.traverse(x=>{if(x.isMesh&&x!==o&&x.material&&x.material.map&&!skinTex)skinTex=x.material.map});
+ if(!skinTex)return;
  const e=new THREE.SkinnedMesh(G,m);e.name='Iris';e.renderOrder=1;e.frustumCulled=false;
  o.parent.add(e);e.position.copy(o.position);e.quaternion.copy(o.quaternion);e.scale.copy(o.scale);
  e.bind(o.skeleton,o.bindMatrix);
@@ -292,20 +298,21 @@ function scr(v){const p=v.clone().project(camera);return{x:(p.x+1)/2*innerWidth,
 const spt=k=>scr(wpt(k));
 
 /* ---------- umbrella (held by the trunk tip in the rain) ---------- */
-const umb=new THREE.Group();umb.visible=false;scene.add(umb);
+const umb=new THREE.Group();umb.visible=false;scene.add(umb);let umbCanopy=null;
 const _u=new THREE.Vector3(),_Y=new THREE.Vector3(0,1,0),_Z=new THREE.Vector3(0,0,1);
 {const R=.42;let g=new THREE.SphereGeometry(R,16,6,0,Math.PI*2,0,1.05).toNonIndexed();g.scale(1,.55,1);
  const pos=g.attributes.position,col=[],c1=new THREE.Color(0xff5a5f),c2=new THREE.Color(0xfff1c9);
  for(let i=0;i<pos.count;i+=3){let ax=0,az=0;for(let j=0;j<3;j++){ax+=pos.getX(i+j);az+=pos.getZ(i+j)}
   const a=(Math.atan2(az,ax)+Math.PI)/(Math.PI*2),c=Math.floor(a*8)%2?c1:c2;for(let j=0;j<3;j++)col.push(c.r,c.g,c.b)}
  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
- const canopy=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,side:THREE.DoubleSide}));
+ const canopy=umbCanopy=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,side:THREE.DoubleSide}));
  canopy.position.y=.5-R*.55;canopy.castShadow=true;
  const dark=new THREE.MeshStandardMaterial({color:0x3b2a20,roughness:.5});
  const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,.5,8),dark);shaft.position.y=.25;
  const knob=new THREE.Mesh(new THREE.SphereGeometry(.018,10,8),dark);knob.position.y=.51;
  const hook=new THREE.Mesh(new THREE.TorusGeometry(.03,.008,6,14,Math.PI),dark);hook.rotation.z=Math.PI;hook.position.set(-.03,0,0);
- umb.add(canopy,shaft,knob,hook);umb.userData.R=R}
+ const top=new THREE.Group();top.add(canopy,knob);   // canopy + knob ride up a stretchy stick (short trunks)
+ umb.add(top,shaft,hook);umb.userData={R,top,shaft}}
 
 new GLTFLoader().load('ellu.glb',g=>{
  model=g.scene;
@@ -506,10 +513,10 @@ function drawFx(now,dt){
  cx.clearRect(0,0,CW,CH);
  rainAmt+=((raining?1:0)-rainAmt)*Math.min(1,dt*.8);
  const n=rainAmt*CW*dt*(reduce?.3:.9);for(let i=0;i<n;i++)drops.push({x:Math.random()*(CW+200)-100,y:-20,vy:650+Math.random()*350,len:10+Math.random()*10,gy:groundY()});
- const R=umb.visible&&umb.scale.x>.8?canopyRect:null;
+ const R=umb.visible&&umbAmt>.8?canopyRect:null;
  cx.strokeStyle='rgba(205,228,255,.8)';cx.lineWidth=1.5;cx.beginPath();
  drops=drops.filter(d=>{const vx=wind*260;d.x+=vx*dt;d.y+=d.vy*dt;
-  if(R&&d.x>R.l&&d.x<R.r){const u=(d.x-R.cx)/((R.r-R.l)/2),hy=R.t+(R.b-R.t)*u*u;if(d.y>=hy&&d.y-d.vy*dt<hy+30){splash.push({x:d.x,y:hy,t:0,s:.7});return false}}
+  if(R){const hy=R.env.get(Math.round(d.x/4));if(hy!=null&&d.y>=hy&&d.y-d.vy*dt<hy+30){splash.push({x:d.x,y:hy,t:0,s:.7});return false}}
   if(d.y>=d.gy){splash.push({x:d.x,y:d.gy,t:0,s:1});return false}
   cx.moveTo(d.x,d.y);cx.lineTo(d.x-vx*.03,d.y-d.len);return true});
  cx.stroke();
@@ -689,15 +696,26 @@ renderer.setAnimationLoop(()=>{
    // keep it near upright and long enough that even the lowest edge of the tilted canopy
    // stays above the top of the head (rim: local height .385, radius .36)
    wpt('tip',umb.position);wpt(pts.crown?'crown':'headTop',_u);
-   const topY=_u.y;_u.sub(umb.position);_u.y=Math.max(_u.y,.01);
-   const hz=Math.hypot(_u.x,_u.z),tilt=Math.min(Math.atan2(hz,_u.y),.18);
+   const topY=_u.y;_u.y+=H*.3;_u.sub(umb.position);_u.y=Math.max(_u.y,.01);   // aim at a spot well above the crown
+   const hz=Math.hypot(_u.x,_u.z),tilt=Math.min(Math.atan2(hz,_u.y),.45);
    if(hz>1e-6){_u.x*=Math.sin(tilt)/hz;_u.z*=Math.sin(tilt)/hz}_u.y=Math.cos(tilt);
    umb.quaternion.setFromUnitVectors(_Y,_u);umb.rotateOnWorldAxis(_Z,.04*Math.sin(t*1.7));
    const need=topY-umb.position.y,den=.385*Math.cos(tilt+.04)-.36*Math.sin(tilt+.04);
-   umb.scale.setScalar(Math.max(.01,umbAmt)*Math.min(1.8,Math.max(.7,need/den)));umb.updateMatrixWorld();
-   const Rr=umb.userData.R;let l=1e9,rr=-1e9,tp=1e9,bt=-1e9;
-   for(let i=0;i<8;i++){const a=i/8*Math.PI*2;_a.set(Math.cos(a)*Rr,.5-Rr*.55,Math.sin(a)*Rr);umb.localToWorld(_a);const s=scr(_a);l=Math.min(l,s.x);rr=Math.max(rr,s.x);bt=Math.max(bt,s.y)}
-   _a.set(0,.5,0);umb.localToWorld(_a);tp=scr(_a).y;canopyRect={l,r:rr,t:tp,b:bt,cx:(l+rr)/2}}
+   const sc=Math.min(1.3,Math.max(.8,need/den)),U=umb.userData;
+   // trunk tip too low for that size: lengthen the stick so the canopy's lowest edge still clears the head
+   const ext=Math.max(0,need/(sc*Math.cos(tilt+.04))-.385+.36*Math.tan(tilt+.04)+.03);
+   U.top.position.y=ext;U.shaft.scale.y=(.5+ext)/.5;U.shaft.position.y=(.5+ext)/2;
+   umb.scale.setScalar(Math.max(.01,umbAmt)*sc);umb.updateMatrixWorld();
+   const Rr=U.R;let l=1e9,rr=-1e9,tp=1e9,bt=-1e9;
+   for(let i=0;i<8;i++){const a=i/8*Math.PI*2;_a.set(Math.cos(a)*Rr,.5-Rr*.55+ext,Math.sin(a)*Rr);umb.localToWorld(_a);const s=scr(_a);l=Math.min(l,s.x);rr=Math.max(rr,s.x);bt=Math.max(bt,s.y)}
+   _a.set(0,.5+ext,0);umb.localToWorld(_a);tp=scr(_a).y;
+   // the canopy's real top outline on screen (it leans back over the head): highest point per 4px column
+   umbCanopy.updateMatrixWorld();const env=new Map();
+   for(let i=0;i<=8;i++){const ph=i/8*1.05;for(let j=0;j<32;j++){const th=j/32*Math.PI*2;
+    _a.set(Rr*Math.sin(ph)*Math.cos(th),Rr*Math.cos(ph)*.55,Rr*Math.sin(ph)*Math.sin(th)).applyMatrix4(umbCanopy.matrixWorld);
+    const s2=scr(_a),k=Math.round(s2.x/4);if(!env.has(k)||env.get(k)>s2.y)env.set(k,s2.y)}}
+   for(let k=Math.round(l/4);k<=Math.round(rr/4);k++)if(!env.has(k)){const a1=env.get(k-1),b1=env.get(k+1);if(a1!=null&&b1!=null)env.set(k,(a1+b1)/2)}
+   canopyRect={l,r:rr,t:tp,b:bt,cx:(l+rr)/2,env}}
   // keep the banana bubble beside the head
   if(hungry||!thought.classList.contains('off')){const p=spt('headTop');
    thought.style.transform=`translate(${Math.max(8,Math.min(innerWidth-104,p.x+10))}px,${Math.max(8,p.y-100)}px)`}
