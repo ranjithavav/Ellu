@@ -126,9 +126,91 @@ const S={
  chew(t){for(let i=0;i<7;i++)noise(t+i*.28,.07,.28,1300,700)},
  gulp(t){tone('sine',320,110,t,.2,.35)},
  hmm(t){tone('triangle',260,330,t,.25,.18,{vib:6,depth:8});tone('triangle',330,300,t+.28,.3,.15)},
+  sarcasm(t){const k=r();tone('triangle',330*k,300*k,t,.22,.22);tone('triangle',250*k,390*k,t+.26,.2,.22);tone('triangle',390*k,215*k,t+.46,.55,.24,{vib:5,depth:8})},
+ determined(t){noise(t,.16,.3,700,350);tone('sawtooth',150,135,t+.05,.35,.28,{lp:700});tone('sawtooth',190,300,t+.5,.45,.26,{lp:1100,vib:8,depth:8})},
+ panic(t){const k=r();for(let i=0;i<9;i++)tone('triangle',(620+i*28+(i%2)*170)*k,(760+i*28)*k,t+i*.16,.12,.24,{vib:24,depth:45});for(let i=0;i<6;i++)noise(t+.08+i*.25,.1,.12,1800,2600)},
+ pride(t){[392,523,659].forEach((f,i)=>tone('sawtooth',f*.97,f,t+i*.15,.15,.16,{lp:1700}));tone('sawtooth',770,784,t+.47,.8,.2,{lp:2100,vib:6,depth:12})},
+ disgust(t){const k=r();tone('sawtooth',330*k,125*k,t,.7,.26,{lp:900,trem:26});noise(t+.1,.5,.2,900,350);noise(t+.85,.18,.28,2400,900)},
+ nostalgia(t){tone('sine',392,440,t,.7,.16,{vib:4.5,depth:6});tone('sine',440,349,t+.7,.8,.16,{vib:4.5,depth:6});tone('sine',349,294,t+1.5,1.1,.14,{vib:4,depth:5});noise(t+2.5,.7,.06,900,300)},
+ curious(t){const k=r();tone('triangle',290*k,330*k,t,.16,.2);tone('triangle',330*k,690*k,t+.22,.42,.24,{vib:6,depth:6})},
+ guilt(t){const k=r();tone('sine',520*k,400*k,t,.4,.2,{vib:8,depth:16});tone('sine',430*k,300*k,t+.55,.65,.18,{vib:8,depth:18})},
  click(t){noise(t,.03,.5,3000,2000);tone('square',1800,1100,t,.04,.08)},
 };
-function play(n){if(!A())return;try{S[n](ac.currentTime+.01)}catch(e){}}
+/* Ellu's voice: a throat (buzz) and breath (noise) shaped by a mouth that moves between vowels.
+   f pitch, vw mouth shape, e loudness: lists of [when 0..1, value]; vib [speed, depth], rough = growl speed, br = breathiness */
+const VOW={ah:[950,1500,3000],oh:[600,1050,2700],oo:[400,850,2500],ee:[380,2500,3300],eh:[680,2000,2900],mm:[280,900,2200]};
+let vbus=null,breathBuf=null;
+function voice(t,d,o){const c=ac;
+ if(!vbus||vbus.context!==c){vbus=c.createDynamicsCompressor();vbus.threshold.value=-16;vbus.ratio.value=4;vbus.connect(c.destination);
+  breathBuf=c.createBuffer(1,c.sampleRate*2,c.sampleRate);const a=breathBuf.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}
+ const line=(p,l,m=x=>x)=>{p.setValueAtTime(m(l[0][1]),t);for(const[k,v]of l)p.linearRampToValueAtTime(m(v),t+Math.max(.001,k*d))};
+ const k=.95+Math.random()*.1,os=c.createOscillator(),o2=c.createOscillator(),src=c.createGain(),env=c.createGain(),all=[os,o2];
+ os.type='sawtooth';o2.type='triangle';line(os.frequency,o.f,x=>x*k);line(o2.frequency,o.f,x=>x*k*1.004);
+ const g2=c.createGain();g2.gain.value=.8;os.connect(src);o2.connect(g2);g2.connect(src);src.gain.value=1-(o.br||0)*.75;
+ if(o.vib){const l=c.createOscillator(),g=c.createGain();l.frequency.value=o.vib[0];g.gain.value=o.vib[1];l.connect(g);g.connect(os.frequency);g.connect(o2.frequency);all.push(l)}
+ if(o.rough){const l=c.createOscillator(),g=c.createGain();l.type='triangle';l.frequency.value=o.rough;g.gain.value=.5;l.connect(g);g.connect(src.gain);all.push(l)}
+ const b=c.createBufferSource(),bg=c.createGain();b.buffer=breathBuf;b.loop=true;bg.gain.value=.06+(o.br||0)*1.6;b.connect(bg);all.push(b);
+ [1.5,.85,.4].forEach((lv,i)=>{const f=c.createBiquadFilter(),g=c.createGain();f.type='bandpass';f.Q.value=[4,6,7][i];g.gain.value=lv;
+  line(f.frequency,o.vw||[[0,'ah']],v=>VOW[v][i]*(o.size||1));src.connect(f);bg.connect(f);f.connect(g);g.connect(env)});
+ const v=(o.v||.3)*vLevel;env.gain.setValueAtTime(0,t);for(const[q,x]of(o.e||[[.12,1],[.65,.8],[1,0]]))env.gain.linearRampToValueAtTime(x*v,t+q*d);
+ env.connect(vbus);for(const x of all){x.start(t);x.stop(t+d+.05)}}
+// more ways to say the same feeling; play() picks a different one each time
+const MORE={
+ giggle:[t=>{for(let i=0;i<4;i++)voice(t+i*.15,.12,{f:[[0,520+i*35],[1,430+i*35]],vw:[[0,'eh'],[1,'ee']],br:.25})},
+  t=>{voice(t,.3,{f:[[0,380],[.5,620],[1,540]],vw:[[0,'oo'],[1,'ee']]});for(let i=0;i<3;i++)voice(t+.34+i*.13,.1,{f:[[0,640],[1,520]],vw:[[0,'ee']],br:.3})}],
+ laugh:[t=>{for(let i=0;i<7;i++)voice(t+i*.18,.15,{f:[[0,480-i*14],[1,340-i*8]],vw:[[0,'eh'],[.4,'ah']],br:.3,v:.34})},
+  t=>{for(let i=0;i<5;i++)voice(t+i*.16,.13,{f:[[0,420+i*25],[1,360]],vw:[[0,'ah']],br:.35});voice(t+.85,.5,{f:[[0,480],[.3,700],[1,400]],vw:[[0,'ee'],[1,'ah']],vib:[9,25]})}],
+ trumpet:[t=>{voice(t,.22,{f:[[0,300],[1,560]],vw:[[0,'oo'],[1,'eh']],v:.4});voice(t+.2,.75,{f:[[0,560],[.3,690],[1,480]],vw:[[0,'eh'],[1,'ah']],rough:34,v:.42})}],
+ ooh:[t=>voice(t,.7,{f:[[0,300],[.45,620],[1,470]],vw:[[0,'oo'],[.5,'oh'],[1,'oo']],vib:[6,9]}),
+  t=>{voice(t,.22,{f:[[0,420],[1,520]],vw:[[0,'oo']]});voice(t+.3,.45,{f:[[0,480],[.5,700],[1,560]],vw:[[0,'oo'],[1,'ee']]})}],
+ ouch:[t=>voice(t,.55,{f:[[0,480],[.12,860],[1,360]],vw:[[0,'ah'],[.6,'ah'],[1,'oo']],rough:30,v:.4}),
+  t=>{voice(t,.16,{f:[[0,700],[1,620]],vw:[[0,'ee']],v:.4});voice(t+.24,.45,{f:[[0,600],[1,330]],vw:[[0,'ah'],[1,'oo']],vib:[11,30]})}],
+ hmph:[t=>voice(t,.36,{f:[[0,260],[.3,290],[1,170]],vw:[[0,'mm'],[.3,'oh'],[1,'mm']],br:.55,v:.4})],
+ huh:[t=>voice(t,.4,{f:[[0,300],[1,580]],vw:[[0,'ah'],[1,'eh']],br:.2})],
+ growl:[t=>voice(t,1.15,{f:[[0,120],[.3,165],[1,95]],vw:[[0,'oh'],[.4,'ah'],[1,'oo']],rough:24,br:.2,v:.55}),
+  t=>{voice(t,.5,{f:[[0,140],[1,180]],vw:[[0,'mm'],[1,'ah']],rough:28,v:.5});voice(t+.5,.65,{f:[[0,330],[.25,480],[1,200]],vw:[[0,'ah']],rough:38,br:.2,v:.5})}],
+ sob:[t=>{voice(t,1.1,{f:[[0,430],[.2,620],[1,330]],vw:[[0,'ah'],[1,'oo']],vib:[7,28],v:.36});for(let i=0;i<3;i++)voice(t+1.25+i*.2,.11,{f:[[0,470],[1,520]],vw:[[0,'eh']],br:.6});voice(t+1.95,.6,{f:[[0,480],[1,280]],vw:[[0,'ah'],[1,'oo']],vib:[8,24]})},
+  t=>{for(let i=0;i<2;i++){voice(t+i*1.2,.18,{f:[[0,360],[1,420]],vw:[[0,'eh']],br:.75});voice(t+.22+i*1.2,.85,{f:[[0,600-i*50],[.15,680-i*60],[1,310]],vw:[[0,'eh'],[.4,'ah'],[1,'oh']],vib:[6.5,32],v:.36})}}],
+ sniff:[t=>{voice(t,.13,{f:[[0,300],[1,360]],vw:[[0,'ee']],br:1,v:.4});voice(t+.2,.16,{f:[[0,320],[1,420]],vw:[[0,'ee']],br:1,v:.45});voice(t+.5,.4,{f:[[0,380],[1,460]],vw:[[0,'mm']],v:.34})}],
+ yawn:[t=>voice(t,1.7,{f:[[0,300],[.35,500],[.6,460],[1,170]],vw:[[0,'oo'],[.4,'ah'],[.75,'oh'],[1,'mm']],br:.5,e:[[.25,.8],[.55,1],[1,0]]})],
+ snore:[t=>{voice(t,1.05,{f:[[0,88],[1,105]],vw:[[0,'oh'],[1,'oo']],rough:27,br:.7,v:.34,e:[[.6,1],[1,0]]});voice(t+1.25,.75,{f:[[0,320],[1,230]],vw:[[0,'oo']],br:.95,v:.14})}],
+ rumble:[t=>voice(t,1,{f:[[0,75],[.4,118],[.7,82],[1,60]],vw:[[0,'oo'],[.5,'oh'],[1,'oo']],rough:13,v:.6})],
+ hmm:[t=>voice(t,.6,{f:[[0,280],[.5,270],[1,430]],vw:[[0,'mm']],v:.45})],
+ sarcasm:[t=>{voice(t,.55,{f:[[0,420],[.35,470],[1,210]],vw:[[0,'oh'],[.5,'ah'],[1,'oh']],v:.34});for(let i=0;i<2;i++)voice(t+.8+i*.3,.18,{f:[[0,270],[1,210]],vw:[[0,'ah']],br:.4})},
+  t=>{voice(t,1,{f:[[0,250],[.3,390],[.6,390],[1,190]],vw:[[0,'mm'],[.4,'mm'],[1,'mm']],v:.5});voice(t+1.15,.4,{f:[[0,240],[1,170]],vw:[[0,'oo']],br:.85})}],
+ determined:[t=>{voice(t,.3,{f:[[0,190],[1,170]],vw:[[0,'mm'],[1,'oh']],br:.3,v:.5});voice(t+.4,.28,{f:[[0,210],[1,190]],vw:[[0,'mm'],[1,'oh']],br:.3,v:.5});voice(t+.8,.7,{f:[[0,230],[.4,420],[1,400]],vw:[[0,'oh'],[1,'ah']],rough:32,v:.42})}],
+ panic:[t=>{for(let i=0;i<6;i++)voice(t+i*.3,.24,{f:[[0,560+i*30],[.4,860+i*25],[1,640]],vw:[[0,'ee'],[.5,'ah']],vib:[16,45],v:.34});voice(t+1.95,.8,{f:[[0,700],[.2,980],[1,520]],vw:[[0,'ah'],[1,'ee']],rough:36,vib:[12,40],v:.36})},
+  t=>{for(let i=0;i<7;i++)voice(t+i*.24,.15,{f:[[0,380],[1,460]],vw:[[0,i%2?'eh':'ah']],br:.9,v:.4});voice(t+1.75,.9,{f:[[0,520],[.15,900],[.6,840],[1,560]],vw:[[0,'eh'],[.5,'ah']],vib:[14,50],v:.36})}],
+ pride:[t=>{voice(t,.18,{f:[[0,390],[1,400]],vw:[[0,'oh']],v:.36});voice(t+.22,.18,{f:[[0,490],[1,500]],vw:[[0,'oh']],v:.36});voice(t+.46,1,{f:[[0,560],[.15,660],[1,640]],vw:[[0,'oh'],[.3,'ah'],[1,'ah']],vib:[6,12],v:.4})}],
+ disgust:[t=>{voice(t,.75,{f:[[0,360],[.2,320],[1,150]],vw:[[0,'ee'],[.3,'eh'],[1,'oo']],rough:27,v:.42});voice(t+.95,.4,{f:[[0,260],[1,190]],vw:[[0,'eh'],[1,'ah']],br:.7,rough:22,v:.42})},
+  t=>{voice(t,.25,{f:[[0,300],[1,260]],vw:[[0,'eh']],rough:34,br:.5,v:.4});voice(t+.4,.85,{f:[[0,430],[.2,460],[1,180]],vw:[[0,'ee'],[.5,'oo'],[1,'oo']],v:.4})}],
+ nostalgia:[t=>{voice(t,1.1,{f:[[0,300],[.5,380],[1,340]],vw:[[0,'mm']],vib:[4.5,6],v:.42});voice(t+1.2,1.1,{f:[[0,420],[.5,360],[1,280]],vw:[[0,'mm'],[.5,'oo'],[1,'mm']],vib:[4.5,7],v:.38});voice(t+2.6,1.1,{f:[[0,330],[1,190]],vw:[[0,'ah'],[1,'oo']],br:.85,v:.28})}],
+ curious:[t=>{voice(t,.32,{f:[[0,300],[1,340]],vw:[[0,'mm']],v:.42});voice(t+.42,.5,{f:[[0,330],[.4,380],[1,700]],vw:[[0,'oo'],[1,'ee']]})},
+  t=>{for(let i=0;i<3;i++)voice(t+i*.16,.09,{f:[[0,300],[1,340]],vw:[[0,'ee']],br:1,v:.4});voice(t+.65,.5,{f:[[0,380],[1,650]],vw:[[0,'oh'],[1,'oo']]})}],
+ guilt:[t=>{voice(t,.6,{f:[[0,420],[.3,470],[1,320]],vw:[[0,'mm'],[.5,'oo'],[1,'mm']],vib:[8,14],v:.34});voice(t+.85,.8,{f:[[0,370],[1,240]],vw:[[0,'oo'],[1,'mm']],vib:[8,14],br:.25,v:.32})},
+  t=>{for(let i=0;i<3;i++)voice(t+i*.4,.28,{f:[[0,480-i*40],[.5,540-i*50],[1,400-i*40]],vw:[[0,'mm']],vib:[10,14],v:.36})}],
+ // new feelings' sounds
+ gasp:[t=>voice(t,.4,{f:[[0,330],[1,620]],vw:[[0,'oh'],[1,'ah']],br:.9,v:.5,e:[[.7,1],[1,0]]}),t=>{voice(t,.28,{f:[[0,360],[1,560]],vw:[[0,'ah']],br:1,v:.5,e:[[.75,1],[1,0]]});voice(t+.34,.35,{f:[[0,620],[1,540]],vw:[[0,'oh'],[1,'oo']]})}],
+ sigh:[t=>voice(t,1.1,{f:[[0,380],[.2,410],[1,180]],vw:[[0,'ah'],[1,'oo']],br:.8,v:.32}),t=>{voice(t,.4,{f:[[0,250],[1,300]],vw:[[0,'oo']],br:1,v:.2});voice(t+.5,1,{f:[[0,340],[1,200]],vw:[[0,'oh'],[1,'mm']],br:.6,v:.34})}],
+ whimper:[t=>{for(let i=0;i<3;i++)voice(t+i*.32,.24,{f:[[0,540],[.5,620-i*30],[1,480]],vw:[[0,'mm'],[.5,'ee'],[1,'mm']],vib:[11,18],v:.32})},t=>voice(t,.95,{f:[[0,460],[.3,600],[.6,520],[1,350]],vw:[[0,'mm'],[.4,'oo'],[1,'mm']],vib:[9,22],v:.36})],
+ hiccup:[t=>{voice(t,.11,{f:[[0,380],[1,820]],vw:[[0,'eh']],v:.4});voice(t+.75,.1,{f:[[0,360],[1,760]],vw:[[0,'eh']],v:.34});voice(t+1.1,.6,{f:[[0,330],[1,190]],vw:[[0,'oh'],[1,'mm']],br:.75,v:.28})}],
+ purr:[t=>voice(t,1.5,{f:[[0,95],[.5,112],[1,90]],vw:[[0,'mm'],[.5,'oo'],[1,'mm']],rough:21,v:.6,e:[[.2,1],[.75,.9],[1,0]]})],
+ coo:[t=>voice(t,.6,{f:[[0,360],[.4,480],[1,400]],vw:[[0,'mm'],[.4,'oo'],[1,'mm']],vib:[6,8],v:.32}),t=>{voice(t,.22,{f:[[0,400],[1,460]],vw:[[0,'oo']],v:.3});voice(t+.3,.4,{f:[[0,520],[1,420]],vw:[[0,'oo'],[1,'mm']],v:.3})},t=>voice(t,.8,{f:[[0,180],[.5,230],[1,190]],vw:[[0,'mm']],rough:18,v:.42})],
+ yum:[t=>{voice(t,.55,{f:[[0,320],[.5,420],[1,300]],vw:[[0,'mm']],v:.46});voice(t+.62,.6,{f:[[0,360],[.4,540],[1,380]],vw:[[0,'mm'],[.4,'ah'],[1,'mm']],v:.4})}],
+};
+// measured so that every sound lands at a fitting loudness (soft feelings quieter, alarm and anger louder)
+const LEVEL={giggle:[0.47,1.25],trumpet:[0.56],ooh:[0.42,1.09],laugh:[1.19,1.01],ouch:[0.8,1.67],hmph:[1.15],growl:[1.35,1.05],huh:[1.44],yawn:[1.0],snore:[1.7],sob:[0.85,0.81],sniff:[0.67],rumble:[0.85],hmm:[0.19],sarcasm:[1.39,0.47],determined:[0.77],panic:[0.85,0.78],pride:[0.56],disgust:[0.94,0.54],nostalgia:[0.34],curious:[0.42,0.9],guilt:[0.49,0.94],gasp:[1.19,0.63],sigh:[0.86,1.14],whimper:[1.06,0.83],hiccup:[0.82],purr:[0.42],coo:[0.5,0.47,0.42],yum:[0.62]};
+let vLevel=1;
+const lastSound={};
+function pool(n){return[...(S[n]?[S[n]]:[]),...(MORE[n]||[]).map((f,i)=>t=>{vLevel=LEVEL[n]?.[i]??1;f(t);vLevel=1})]}
+function play(n){if(!A())return;const l=pool(n);if(!l.length)return;
+ let i=Math.random()*l.length|0;if(l.length>1&&i===lastSound[n])i=(i+1)%l.length;lastSound[n]=i;
+ try{l[i](ac.currentTime+.01)}catch(e){console.error('sound',n,i,e)}}
+// testing: draw a sound into memory and measure it
+async function measure(n,i,secs=5){const keep=ac,kb=vbus,kn=breathBuf;const oc=new OfflineAudioContext(1,44100*secs,44100);ac=oc;vbus=null;
+ try{pool(n)[i](.01)}finally{ac=keep;vbus=kb;breathBuf=kn}
+ const d=(await oc.startRendering()).getChannelData(0);let pk=0,last=0,e=0;for(let j=0;j<d.length;j++){const a=Math.abs(d[j]);if(a>pk)pk=a;if(a>.004)last=j}for(let j=0;j<last;j++)e+=d[j]*d[j];
+ return{peak:+pk.toFixed(2),rms:+Math.sqrt(e/Math.max(1,last)).toFixed(3),len:+(last/44100).toFixed(2)}}
 function loadTrumpet(){fetch('../sounds/elephant-trumpet.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>ac.decodeAudioData(b)).then(d=>trumpetBuf=d).catch(()=>{})}
 function loopNoise(freq,q,vol,fade=.3){
  if(!ac||ac.state!=='running')return()=>{};
@@ -168,6 +250,7 @@ ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
 // pivot (squash/bounce from the feet) > spin (turns) > model
 const pivot=new THREE.Group(),spin=new THREE.Group();scene.add(pivot);pivot.add(spin);
 let model=null,H=1,box=null;
+const faces=[];                                 // skin pieces that carry the face shapes
 
 function size(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;
  camera.updateProjectionMatrix();frame();sizeFx()}
@@ -198,9 +281,12 @@ function setupRig(){
  let xd=null;model.traverse(o=>{if(!xd&&o.userData&&o.userData.ellu)xd=o.userData.ellu});
  if(typeof xd==='string')xd=JSON.parse(xd);
  if(xd&&xd.pts)Object.assign(PTS,xd.pts);          // the model says where its trunk tip, eyes and mouth are
+ // where tears start (lower lid) and a spot straight out of each eye, to know whether the eye faces the viewer
+ for(const [k,sd] of [['eyeL',1],['eyeR',-1]]){const [bn,[x,y,z]]=PTS[k];
+  PTS[k+'Low']=[bn,[x+sd*.004,y-.04,z+.008]];PTS[k+'Out']=[bn,[x+sd*.042,y+.017,z+.088]]}
  for(const [k,[bn,p]] of Object.entries(PTS)){const B=bones[bn];if(!B)continue;
   const w=model.localToWorld(new THREE.Vector3(...p));pts[k]={b:B.b,off:w.applyMatrix4(B.b.matrixWorld.clone().invert())}}
- model.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false});
+ model.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false;if(o.morphTargetDictionary&&'mouthShut' in o.morphTargetDictionary)faces.push(o)});
  buildLids();
 }
 function rot(n,x,y,z){const B=bones[n];if(!B)return;
@@ -209,28 +295,34 @@ function rot(n,x,y,z){const B=bones[n];if(!B)return;
  if(x)_q.multiply(_q2.setFromAxisAngle(B.ax[0],x));
  if(z)_q.multiply(_q2.setFromAxisAngle(B.ax[2],z));
  B.b.quaternion.copy(_q).multiply(B.rest)}
+/* face: brows, mouth and nose are shapes baked into the model; `cur` holds how much of each */
+function setFace(c){
+ const v={browUpL:c.bL,browUpR:c.bR,browMadL:Math.max(0,c.bt),browMadR:Math.max(0,c.bt)+c.bm,browSadL:Math.max(0,-c.bt),browSadR:Math.max(0,-c.bt),
+  smileL:c.sL,smileR:c.sR,mouthShut:Math.max(0,Math.min(1,c.shut)),sneer:Math.max(0,c.nose)};
+ for(const o of faces)for(const k in v){const i=o.morphTargetDictionary[k];if(i!=null)o.morphTargetInfluences[i]=v[k]}
+ tiltU.value=c.lt;irisU.value.set(1+c.ir,.44*(1+c.pu))}
 /* eyelids: the model's "Lids" mesh is a copy of the skin around each eye. Its UVs give the
    position in eye units (the painted eye is the unit circle). The shader shows it from the top
    down to a smile-curved edge with a dark lash line, and fades its outer rim into the face. */
-const lidU={value:0},lidRig=[];
+const lidU={value:0},tiltU={value:0},irisU={value:new THREE.Vector2(1,.44)},lidRig=[];   // tilt: + angry, - sad; iris: size, pupil size
 function buildLids(){
  let data=null;model.traverse(o=>{if(!data&&o.userData&&o.userData.ellu)data=o.userData.ellu});
  if(typeof data==='string')data=JSON.parse(data);
  model.traverse(o=>{if(!o.isMesh||!/^Lids/.test(o.name))return;
   const m=new THREE.MeshStandardMaterial({color:new THREE.Color().setRGB(...(data?data.lidColor:[.3,.29,.29])),roughness:.62,
    transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
-  m.onBeforeCompile=sh=>{sh.uniforms.lid=lidU;
+  m.onBeforeCompile=sh=>{sh.uniforms.lid=lidU;sh.uniforms.tilt=tiltU;
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vLid;').replace('#include <begin_vertex>','#include <begin_vertex>\nvLid=uv;');
-   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vLid;uniform float lid;')
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vLid;uniform float lid,tilt;')
     .replace('#include <color_fragment>',`#include <color_fragment>
      float u=vLid.x,v=1.-vLid.y,L=lid;          // glTF flips V
-     float e=1.15-2.23*L+.5*L*u*u;                // lid edge: comes down, smiling when shut
+     float e=1.15-2.23*L+.5*L*u*u+tilt*u*min(1.,L*3.);                // lid edge: comes down, smiling when shut
      float aa=fwidth(v)*1.2;
      float show=smoothstep(e-aa,e+aa,v);
      float r=length(vec2(u,v*1.04));
      float rim=1.-smoothstep(1.18,1.42,r);        // melt the outer rim into the face
      float lash=1.-smoothstep(e+.09,e+.09+aa*2.,v);
-     lash*=1.-smoothstep(.82,1.,abs(u));
+     lash*=(1.-smoothstep(.82,1.,abs(u)))*(1.-smoothstep(.98,1.1,r-.2*smoothstep(.1,-.4,v)));   // never past the eye, also when slanted
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.02,.018,.02),lash);
      diffuseColor.a=show*max(rim,lash);
      if(diffuseColor.a<.01)discard;`);};
@@ -244,13 +336,13 @@ const gazeU={value:new THREE.Vector2()};
 function buildIris(o,E){
  const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.25,transparent:true,depthWrite:false,
   polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
- m.onBeforeCompile=sh=>{sh.uniforms.gaze=gazeU;sh.uniforms.skinMap={value:skinTex};
+ m.onBeforeCompile=sh=>{sh.uniforms.gaze=gazeU;sh.uniforms.iris=irisU;sh.uniforms.skinMap={value:skinTex};
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vLid;varying float vSide;attribute vec2 eyeMask;varying vec2 vSkin;')
    .replace('#include <begin_vertex>',`#include <begin_vertex>\nvLid=uv;vSkin=eyeMask;vSide=position.x>${E.hx.toFixed(4)}?1.:-1.;`);
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vLid;varying float vSide;varying vec2 vSkin;uniform vec2 gaze;uniform sampler2D skinMap;')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vLid;varying float vSide;varying vec2 vSkin;uniform vec2 gaze,iris;uniform sampler2D skinMap;')
    .replace('#include <color_fragment>',`#include <color_fragment>
     vec2 p=vec2(vLid.x,1.-vLid.y);               // glTF flips V
-    float R=${E.iris[2].toFixed(3)};
+    float R=${E.iris[2].toFixed(3)}*iris.x;
     vec2 c=vec2(${E.iris[0].toFixed(3)}+gaze.x*vSide,${E.iris[1].toFixed(3)}+gaze.y);
     float d=length(p-c)/R, er=length(p);
     float aa=fwidth(d)*1.5;
@@ -258,7 +350,7 @@ function buildIris(o,E){
     vec3 ic=vec3(${E.irisCol.map(x=>x.toFixed(4)).join(',')});
     vec3 col=mix(ic*2.2,ic*.9,smoothstep(.2,.8,d));
     col=mix(col,ic*.35,smoothstep(.8,1.,d));
-    col=mix(vec3(.008),col,smoothstep(.44-aa,.44+aa,d));
+    col=mix(vec3(.008),col,smoothstep(iris.y-aa,iris.y+aa,d));
     vec2 h1=c+vec2(-.3*vSide,.32)*R, h2=c+vec2(.22*vSide,-.3)*R;
     col=mix(col,vec3(1.),1.-smoothstep(.17-aa,.17+aa,length(p-h1)/R));
     col=mix(col,vec3(1.),1.-smoothstep(.08-aa,.08+aa,length(p-h2)/R));
@@ -266,7 +358,9 @@ function buildIris(o,E){
     // read the painted skin under this pixel: draw only on eye-white, so the edge follows the drawn outline
     vec3 sk=pow(texture2D(skinMap,vSkin).rgb,vec3(1./2.2));
     float mn=min(sk.r,min(sk.g,sk.b)),sat=max(sk.r,max(sk.g,sk.b))-mn;
-    clip*=smoothstep(.6,.7,mn)*(1.-smoothstep(.12,.2,sat));
+    // where the skin picture is cut (its spots jump), trust the eye shape instead of the picture
+    float cut=smoothstep(3.,5.,length(fwidth(vSkin))/max(length(fwidth(vLid)),1e-6));
+    clip*=mix(smoothstep(.6,.7,mn)*(1.-smoothstep(.12,.2,sat)),1.-smoothstep(.84,.9,er),cut);
     diffuseColor.a=clip*(1.-smoothstep(1.-aa,1.+aa,d));
     if(diffuseColor.a<.01)discard;`);};
  const G=o.geometry;
@@ -289,6 +383,7 @@ function updateGaze(dt,t){
  const pitch=Math.atan2(dy,Math.hypot(dx,dz))+cur.hx;
  let gx=Math.max(-1,Math.min(1,yaw/.7))*.3, gy=Math.max(-1,Math.min(1,pitch/.6))*.2;
  if(!watching){gx+=.05*Math.sin(t*.43);gy+=.03*Math.sin(t*.61)}   // little idle drift
+ if(act&&act.f.eyes){const g=act.f.eyes((performance.now()-act.t0)/act.ms,t);gx=g[0];gy=g[1]}
  gazeCur.x+=(gx-gazeCur.x)*Math.min(1,dt*10);gazeCur.y+=(gy-gazeCur.y)*Math.min(1,dt*10);
  gazeU.value.copy(gazeCur);
 }
@@ -296,6 +391,8 @@ function lids(v){lidU.value=v;for(const o of lidRig)o.visible=v>.02}
 function wpt(k,out=new THREE.Vector3()){const P=pts[k];return P?out.copy(P.off).applyMatrix4(P.b.matrixWorld):out.set(0,H*.6,0)}
 function scr(v){const p=v.clone().project(camera);return{x:(p.x+1)/2*innerWidth,y:(1-p.y)/2*innerHeight}}
 const spt=k=>scr(wpt(k));
+const _e1=new THREE.Vector3(),_e2=new THREE.Vector3();
+function eyeSeen(k){wpt(k,_e1);wpt(k+'Out',_e2).sub(_e1).normalize();return _e2.dot(_e1.subVectors(camera.position,_e1).normalize())>.12}
 
 /* ---------- umbrella (held by the trunk tip in the rain) ---------- */
 const umb=new THREE.Group();umb.visible=false;scene.add(umb);let umbCanopy=null;
@@ -312,7 +409,7 @@ const _u=new THREE.Vector3(),_Y=new THREE.Vector3(0,1,0),_Z=new THREE.Vector3(0,
  const knob=new THREE.Mesh(new THREE.SphereGeometry(.018,10,8),dark);knob.position.y=.51;
  const hook=new THREE.Mesh(new THREE.TorusGeometry(.03,.008,6,14,Math.PI),dark);hook.rotation.z=Math.PI;hook.position.set(-.03,0,0);
  const top=new THREE.Group();top.add(canopy,knob);   // canopy + knob ride up a stretchy stick (short trunks)
- umb.add(top,shaft,hook);umb.userData={R,top,shaft}}
+ umb.add(top,shaft,hook);umb.userData={R,top,shaft,hook}}
 
 new GLTFLoader().load('ellu.glb',g=>{
  model=g.scene;
@@ -364,7 +461,7 @@ const moves={
  hop:k=>({lid:k<.4?1:0,eU:.4*S1(k),eF:.3*S1(k),hx:-.15*S1(k),t1:-.35*S1(k),t2:-.3*S1(k),
   y:Math.sin(Math.min(1,k*1.6)*Math.PI)*.08*H,sy:k>.6?1-Math.sin((k-.6)/.4*Math.PI)*.08:1}),
  turn:k=>({hy:.75*S1(k),hx:.05*S1(k),tl:1.1*Math.sin(k*Math.PI*8)*S1(k),ry:.35*S1(k),lid:.35*S1(k)}),
- shake:k=>({eF:.55*hold(k,.1,.8),eU:.35*hold(k,.1,.8),hx:.12*hold(k),hy:.25*Math.sin(k*Math.PI*10)*(1-k),lid:.4*hold(k),
+ shake:k=>({bt:hold(k,.1,.85),shut:.5*hold(k),sL:-.7*hold(k),sR:-.7*hold(k),nose:.4*hold(k),lt:.35*hold(k),eF:.55*hold(k,.1,.8),eU:.35*hold(k,.1,.8),hx:.12*hold(k),hy:.25*Math.sin(k*Math.PI*10)*(1-k),lid:.4*hold(k),
   t1:.35*Math.sin(k*Math.PI*6),t2:.4*Math.sin(k*Math.PI*6+1),t3:.4*Math.sin(k*Math.PI*6+2),x:Math.sin(k*Math.PI*14)*.015*H*(1-k)}),
  wake:k=>({hx:-.12*S1(k),eU:.25*S1(k),y:S1(k)*.03*H}),
  yawn:k=>({hx:-.25*S1(k),t0:-.2*S1(k),t1:-.3*S1(k),lid:.8,eU:-.1*S1(k)}),
@@ -372,6 +469,30 @@ const moves={
  chew:k=>({hx:.05+.05*Math.sin(k*Math.PI*14),hz:.03*Math.sin(k*Math.PI*7),lid:.5,eF:.15*Math.sin(k*Math.PI*14),t1:-.1,t2:-.15}),
  rumble:k=>({x:Math.sin(k*Math.PI*18)*.006*H*(1-k),hx:.08*S1(k),eU:-.1*S1(k)}),
 };
+/* emotions: whole-body poses with their own face.
+   face keys: bL/bR brow up (minus down), bt brows angry (minus = worried), sL/sR mouth corner up (minus down),
+   shut mouth closed, nose wrinkled, lt lid slant, ir iris size, pu pupil size. eyes(k,t) = where they look. */
+const moods={
+ sarcasm:{s:'sarcasm',ms:3000,eyes:k=>[.24,.03],f:k=>{const h=hold(k,.12,.85);return{bL:1.9*h,bR:-.5*h,bm:.55*h,sL:1.4*h,sR:-.4*h,shut:h,lid:.42*h,lt:.12*h,
+  hz:-.13*h,hy:-.22*h,hx:-.04*h+.05*S1(Math.max(0,Math.min(1,(k-.45)/.25))),eF:-.1*h,tl:.4*Math.sin(k*9)*h}}},
+ determined:{s:'determined',ms:3000,fx:'steam',at:'tip',eyes:k=>[0,-.02],f:k=>{const h=hold(k,.12,.85);return{bt:1*h,bL:-.35*h,bR:-.35*h,shut:h,sL:-.45*h,sR:-.45*h,lid:.3*h,lt:.5*h,nose:.25*h,pu:-.12*h,
+  hx:.13*h,eF:-.18*h,eU:.12*h,t0:.04*h,t1:-.12*h,t2:-.2*h,t3:-.2*h,sy:1+.02*h,rx:.05*h,y:k>.4&&k<.62?Math.abs(Math.sin((k-.4)/.22*Math.PI*2))*.022*H:0}}},
+ panic:{s:'panic',ms:3400,eyes:(k,t)=>[.3*Math.sign(Math.sin(t*9)),.08*Math.sin(t*13)],f:k=>{const h=hold(k,.06,.88),q=k*3.4;return{bt:-1.1*h,bL:.7*h,bR:.7*h,sL:-1*h,sR:-1*h,ir:-.24*h,pu:-.3*h,
+  hy:.42*Math.sin(q*9)*h,hx:-.1*h+.05*Math.sin(q*21)*h,hz:.07*Math.sin(q*13)*h,eF:.5*Math.sin(q*19)*h,eU:.3*h,
+  t1:-.3*h+.3*Math.sin(q*14)*h,t2:-.3*h+.35*Math.sin(q*14+1)*h,t3:.4*Math.sin(q*14+2)*h,tl:1.1*Math.sin(q*16)*h,
+  x:Math.sin(q*24)*.014*H*h,y:Math.abs(Math.sin(q*10))*.03*H*h,ry:.16*Math.sin(q*6)*h}}},
+ pride:{s:'pride',ms:3200,fx:'star',at:'headTop',eyes:k=>[0,-.08],f:k=>{const h=hold(k,.2,.82);return{bL:.55*h,bR:.55*h,sL:1.1*h,sR:1.1*h,shut:h,lid:.45*h,
+  hx:-.26*h,hz:.05*Math.sin(k*8)*h,eF:.18*h,eU:.2*h,t1:-.12*h,t2:-.22*h,t3:-.28*h,sy:1+.045*h,rx:-.05*h,tl:.7*Math.sin(k*22)*h}}},
+ disgust:{s:'disgust',ms:2800,eyes:k=>[-.26,-.1],f:k=>{const h=hold(k,.12,.82);return{nose:1.15*h,bt:.55*h,bL:-.2*h,bR:.25*h,sL:-1.1*h,sR:-.6*h,shut:.5*h,lid:.46*h,lt:.22*h,
+  hx:-.12*h,hy:.38*h+.12*Math.sin(k*26)*h*(k>.45?1:0),hz:.12*h,eF:-.25*h,eU:-.12*h,t1:-.35*h,t2:-.45*h,t3:-.35*h,tw:-.25*h,rx:-.05*h,tl:.2*h}}},
+ nostalgia:{s:'nostalgia',ms:4600,fx:'heart',at:'headTop',eyes:(k,t)=>[.17+.03*Math.sin(t*.9),.19],f:k=>{const h=hold(k,.2,.82);return{bt:-.55*h,bL:.25*h,bR:.25*h,sL:.65*h,sR:.65*h,shut:h,lid:.34*h,lt:-.12*h,pu:.28*h,ir:.05*h,
+  hx:-.1*h,hy:.2*h,hz:(.12+.05*Math.sin(k*11))*h,eF:.06*Math.sin(k*9)*h,eU:-.06*h,t2:-.12*h,t3:-.2*h,rz:.02*Math.sin(k*11)*h}}},
+ curious:{s:'curious',ms:2800,fx:'ask',at:'headTop',n:1,eyes:null,f:k=>{const h=hold(k,.18,.8);return{bL:1.1*h,bR:.8*h,sL:.2*h,sR:.2*h,shut:.35*h,pu:.22*h,ir:.06*h,
+  hx:.07*h,hz:(k<.5?.2:-.2)*h*Math.min(1,Math.abs(k-.5)*8),eF:.35*h,eU:.3*h,t0:-.12*h,t1:-.25*h,t2:-.15*h+.12*Math.sin(k*40)*h,t3:.15*Math.sin(k*40+1)*h,rx:.14*h}}},
+ guilt:{s:'guilt',ms:3600,eyes:(k,t)=>[k>.5&&k<.7?.1:-.12,k>.5&&k<.7?.12:-.2],f:k=>{const h=hold(k,.16,.85);return{bt:-1.15*h,bL:.1*h,bR:.1*h,sL:-.9*h,sR:-.9*h,shut:.9*h,lid:.3*h,lt:-.32*h,
+  hx:.26*h,hy:-.14*h,hz:.07*h,eF:-.15*h,eU:-.3*h,t1:.08*h,t2:.12*h,t3:-.25*h,tw:.14*Math.sin(k*20)*h,sy:1-.03*h,rx:.03*h,tl:-.2*h}}},
+};
+for(const k in moods){moves[k]=moods[k].f;moods[k].f.eyes=moods[k].eyes}
 let act=null;
 function doMove(name,ms){act={f:moves[name],t0:performance.now(),ms,name}}
 function fx(kind,x,y,n=4){for(let i=0;i<n;i++){const d=document.createElement('div');d.className='fx';
@@ -380,6 +501,7 @@ function fx(kind,x,y,n=4){for(let i=0;i<n;i++){const d=document.createElement('d
   :kind==='note'?'<svg width="24" height="30" viewBox="-8 -28 24 32"><path d="M0 0 v-22 l14 -4 v20" fill="none" stroke="#2b2440" stroke-width="3"/><ellipse cx="-4" cy="0" rx="6" ry="4.5" fill="#2b2440"/></svg>'
   :kind==='star'?'<svg width="24" height="24" viewBox="-12 -12 24 24"><path d="M0-12L3-3 12 0 3 3 0 12-3 3-12 0-3-3Z" fill="#fff"/></svg>'
   :kind==='steam'?'<svg width="34" height="28" viewBox="-17 -18 34 28" fill="#ffffffcc"><circle r="12"/><circle cx="10" cy="-8" r="9"/><circle cx="-10" cy="-10" r="8"/></svg>'
+  :kind==='ask'?'<span style="font:800 44px Baloo\\ 2,sans-serif;color:#fff;-webkit-text-stroke:2px #2a1a10">?</span>'
   :'<span style="font:800 28px Baloo\\ 2,sans-serif;color:#fff;-webkit-text-stroke:2px #2a1a10">Z</span>';
  document.body.appendChild(d);setTimeout(()=>d.remove(),1700+i*120)}}
 const fxAt=(kind,k,n)=>{if(!model)return;const p=spt(k);fx(kind,p.x,p.y,n)};
@@ -391,17 +513,26 @@ let raining=false,umbrella=false,breezy=false,spraying=false,watching=null;
 const clamp=v=>Math.max(0,Math.min(100,v));
 const busy=()=>performance.now()<busyUntil;
 function busyFor(ms){busyUntil=performance.now()+ms}
-function arm(){clearTimeout(idleT);clearTimeout(drowT);drowsy=false;
+let moodT=null;
+function arm(){clearTimeout(idleT);clearTimeout(drowT);clearTimeout(moodT);drowsy=false;
  const calm=()=>!busy()&&!hungry&&!watching&&!raining&&!spraying&&!crying;
- drowT=setTimeout(()=>{if(!asleep&&calm())drowsy=true},light?9000:2500);
+ moodT=setTimeout(()=>{if(!asleep&&light&&calm()&&!breezy){if(Math.random()<.7)idleMood();else play('coo')}},4500);
+ drowT=setTimeout(()=>{if(!asleep&&calm()){drowsy=true;play('sigh')}},light?9000:2500);
  idleT=setTimeout(()=>{if(calm())sleep();else if(!asleep)arm()},light?15000:5000)}
 function sleep(){if(asleep)return;asleep=true;drowsy=false;play('yawn');doMove('yawn',1400);
  clearInterval(snoreI);snoreI=setInterval(()=>{if(asleep){fxAt('z','headTop',3);play('snore')}},3200);
  setTimeout(()=>{if(asleep){fxAt('z','headTop',3);play('snore')}},1500)}
 function wake(){if(!asleep)return;asleep=false;clearInterval(snoreI);play('huh');doMove('wake',600);busyFor(900)}
 
+let lastMood='';
+function mood(n){const M=moods[n];if(!M||asleep||!model)return false;stopCry();drowsy=false;lastMood=n;play(M.s);doMove(n,M.ms);busyFor(M.ms);
+ if(M.fx)setTimeout(()=>{if(act&&act.name===n)fxAt(M.fx,M.at,M.n||3)},500);return true}
+// a quiet moment: now and then a feeling crosses Ellu's face
+function idleMood(){const l=['nostalgia','curious','sarcasm','pride'].filter(x=>x!==lastMood);mood(l[Math.random()*l.length|0])}
+function later(n,ms){setTimeout(()=>{if(!busy()&&!asleep&&!spraying&&!crying)mood(n)},ms)}
+
 function cry(ms=3400){crying=true;busyFor(ms);play('sob');clearInterval(sobI);sobI=setInterval(()=>{if(crying)play('sob')},2700);
- clearTimeout(cryT);cryT=setTimeout(stopCry,ms)}
+ clearTimeout(cryT);cryT=setTimeout(()=>{stopCry();setTimeout(()=>{if(!busy()&&!asleep&&!crying)play('hiccup')},500)},ms)}
 function stopCry(){crying=false;clearInterval(sobI);clearTimeout(cryT)}
 
 const R={
@@ -412,22 +543,30 @@ const R={
  feet:{s:'ouch',m:'hop',ms:800,fx:'star',d:-8},
  tail:{s:'hmph',m:'turn',ms:1400,d:-5},
 };
+let same={z:'',n:0,t:0};
 function react(z,ex,ey){
  if(asleep){wake();return}
  const now=Date.now();
+ if(z==='mouth'&&(crying||hungry))z='head';
  if(crying&&z==='head'){stopCry();score=clamp(score+12);play('sniff');doMove('nod',1300);fx('heart',ex,ey);busyFor(1400);return}
  if(hungry&&z==='belly'){play('rumble');doMove('rumble',1000);busyFor(1100);return}
  pokes=pokes.filter(t=>now-t<3000);pokes.push(now);
- if(pokes.length>=5){pokes=[];stopCry();play('growl');doMove('shake',1400);fx('steam',ex,ey,3);score=clamp(score-12);busyFor(1500);return}
+ if(pokes.length>=5){pokes=[];stopCry();play('growl');doMove('shake',1400);fx('steam',ex,ey,3);score=clamp(score-12);busyFor(1500);same={z:'',n:0};later('guilt',2000);return}
  if(z==='feet'){hurts=hurts.filter(t=>now-t<6000);hurts.push(now)}
- const x=R[z];stopCry();play(x.s);doMove(x.m,x.ms);if(x.fx)fx(x.fx,ex,ey);score=clamp(score+x.d);busyFor(x.ms);
+ // the same spot again and again gets an answer of its own
+ if(z===same.z&&now-same.t<5000)same.n++;else same={z,n:1};same.t=now;
+ if(z==='mouth'){mood('disgust');score=clamp(score-2);return}
+ if(same.n===3&&(z==='trunk'||z==='head'||z==='ear'||z==='belly')){same.n=0;mood(z==='trunk'?'determined':'sarcasm');return}
+ const x=R[z];stopCry();play(z==='head'&&score>75&&Math.random()<.5?'purr':x.s);doMove(x.m,x.ms);if(x.fx)fx(x.fx,ex,ey);score=clamp(score+x.d);busyFor(x.ms);
  if(z==='feet'&&(hurts.length>=2||score<20)){hurts=[];setTimeout(()=>cry(),700)}
 }
 
 /* ---------- touch: tap = react, hold the trunk = spray water ---------- */
 const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let down=null,holdT=null;
 function pick(e){if(!model)return null;ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
- const hit=ray.intersectObject(model,true)[0];if(!hit)return null;return zoneOf(spin.worldToLocal(hit.point.clone()),hit.object,hit)}
+ const hit=ray.intersectObject(model,true)[0];if(!hit)return null;
+ if(pts.mouth){const z=zoneOf(spin.worldToLocal(hit.point.clone()),hit.object,hit);return(z==='head'||z==='belly')&&hit.point.distanceTo(wpt('mouth'))<H*.18?'mouth':z}
+ return zoneOf(spin.worldToLocal(hit.point.clone()),hit.object,hit)}
 canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};clearTimeout(holdT);
  const z=pick(e);if(z==='trunk'&&!asleep)holdT=setTimeout(()=>{if(down){A();startSpray()}},450)});
 canvas.addEventListener('pointermove',e=>{if(down&&!spraying&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>8)clearTimeout(holdT)});
@@ -441,15 +580,17 @@ for(const ev of['pointercancel','blur'])addEventListener(ev,()=>{clearTimeout(ho
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 let stopHiss=()=>{};
 function startSpray(){if(spraying||asleep)return;spraying=true;controls.enabled=false;stopCry();play('giggle');stopHiss=loopNoise(3200,1.4,.07,.15);arm()}
-function stopSpray(){if(!spraying)return;spraying=false;controls.enabled=true;stopHiss();play('giggle');doMove('nod',1000);busyFor(1000);arm()}
+function stopSpray(){if(!spraying)return;spraying=false;controls.enabled=true;stopHiss();play('giggle');doMove('nod',1000);busyFor(1000);arm();later('pride',1100)}
 
 /* ---------- light bulb ---------- */
 function lightsUp(){const k=light?1:.22,w=raining?.72:1;
  hemi.intensity=1.1*k*w;key.intensity=(light?2.2:.35)*w;scene.environmentIntensity=(light?.6:.12)*w;rim.intensity=light?1.2:.6;rim.color.set(light?0xfff0d8:0x8f86ff)}
 const bulb=$('bulb');
-bulb.addEventListener('click',()=>{A();light=!light;play('click');document.body.classList.toggle('dark',!light);bulb.setAttribute('aria-pressed',light);
+let flips=[];
+bulb.addEventListener('click',()=>{A();light=!light;flips=flips.filter(t=>Date.now()-t<4000);flips.push(Date.now());const flicker=flips.length>=4;if(flicker)flips=[];play('click');document.body.classList.toggle('dark',!light);bulb.setAttribute('aria-pressed',light);
  bulb.classList.remove('swing');void bulb.offsetWidth;bulb.classList.add('swing');lightsUp();
- if(!light){if(!asleep){play('huh');doMove('surprise',800);setTimeout(()=>{if(!light)sleep()},1400)}}
+ if(flicker){if(asleep)wake();mood('panic');arm();if(!light)setTimeout(()=>{if(!light)sleep()},4500);return}        // flickering lights are scary
+ if(!light){if(!asleep){play('gasp');doMove('surprise',800);setTimeout(()=>{if(!light)sleep()},1400)}}
  else{if(asleep)wake();else{play('giggle');doMove('nod',1000)}arm()}});
 
 /* ---------- hunger: a banana thought bubble; tap it to feed Ellu ---------- */
@@ -457,13 +598,13 @@ const thought=$('thought'),banana=$('banana');
 function startHunger(){clearTimeout(hungerT);hungerT=setTimeout(()=>{if(asleep||busy()||spraying||!model){startHunger();return}
  hungry=true;hungerAge=0;thought.classList.remove('off');play('rumble');doMove('rumble',1000);
  clearInterval(hungerI);hungerI=setInterval(()=>{if(!hungry||asleep||busy()||spraying)return;hungerAge++;
-  if(hungerAge%4===0){score=clamp(score-8);cry()}else if(hungerAge%2){play('rumble');doMove('rumble',1000)}else play('lick')},5000)},40000)}
+  if(hungerAge%4===0){score=clamp(score-8);cry()}else if(hungerAge%2){play('rumble');doMove('rumble',1000)}else play(Math.random()<.5?'lick':'whimper')},5000)},40000)}
 function feed(){if(!hungry)return;A();if(asleep)wake();hungry=false;clearInterval(hungerI);stopCry();
  const m=spt('mouth'),b=banana.getBoundingClientRect();
  banana.style.transform=`translate(${m.x-(b.left+b.width/2)}px,${m.y-(b.top+b.height/2)}px) scale(.3) rotate(40deg)`;banana.classList.add('fly');
  play('gulp');busyFor(3600);
  setTimeout(()=>{thought.classList.add('off');play('chew');doMove('chew',2000)},650);
- setTimeout(()=>{play('giggle');doMove('nod',1300);fxAt('heart','headTop');score=clamp(score+20)},2700);
+ setTimeout(()=>{play('yum');doMove('nod',1300);fxAt('heart','headTop');score=clamp(score+20)},2700);
  setTimeout(()=>{banana.classList.remove('fly');banana.style.transform=''},3200);
  arm();startHunger()}
 thought.addEventListener('click',feed);
@@ -493,7 +634,7 @@ function ants(){
   if(lead&&!asleep){
    ptr.set((lead.x+13)/innerWidth*2-1,-((lead.yy+8)/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
    if(ray.ray.intersectPlane(floor,_fp)){const p=spin.worldToLocal(_fp.clone());watching={x:p.x,z:p.z}}
-   if(!seen&&!busy()&&!hungry){seen=true;play('hmm');drowsy=false}}
+   if(!seen&&!busy()&&!hungry){seen=true;mood('curious')}}
   else if(watching&&!lead)watching=null;
   if(alive)requestAnimationFrame(step);
   else{list.forEach(a=>a.el.remove());watching=null;arm();nextAnts()}
@@ -515,7 +656,9 @@ function drawFx(now,dt){
  const n=rainAmt*CW*dt*(reduce?.3:.9);for(let i=0;i<n;i++)drops.push({x:Math.random()*(CW+200)-100,y:-20,vy:650+Math.random()*350,len:10+Math.random()*10,gy:groundY()});
  const R=umb.visible&&umbAmt>.8?canopyRect:null;
  cx.strokeStyle='rgba(205,228,255,.8)';cx.lineWidth=1.5;cx.beginPath();
- drops=drops.filter(d=>{const vx=wind*260;d.x+=vx*dt;d.y+=d.vy*dt;
+ drops=drops.filter(d=>{const vx=wind*260;
+  if(R&&d.y===-20){const hy=R.env.get(Math.round(d.x/4));if(hy!=null&&hy<=0)return false}   // umbrella top is off screen here: already caught
+  d.x+=vx*dt;d.y+=d.vy*dt;
   if(R){const hy=R.env.get(Math.round(d.x/4));if(hy!=null&&d.y>=hy&&d.y-d.vy*dt<hy+30){splash.push({x:d.x,y:hy,t:0,s:.7});return false}}
   if(d.y>=d.gy){splash.push({x:d.x,y:d.gy,t:0,s:1});return false}
   cx.moveTo(d.x,d.y);cx.lineTo(d.x-vx*.03,d.y-d.len);return true});
@@ -532,10 +675,12 @@ function drawFx(now,dt){
  water=water.filter(w=>{w.life+=dt;w.vy+=1100*dt;w.x+=w.vx*dt;w.y+=w.vy*dt;
   if(w.vy>0&&w.y>=w.gy){if(Math.random()<.3)splash.push({x:w.x,y:w.gy,t:0,s:.8});return false}
   if(w.x<-20||w.x>CW+20||w.life>2.5)return false;cx.beginPath();cx.arc(w.x,w.y,w.r,0,7);cx.fill();return true});
- if(crying&&model&&now>tearNext){tearNext=now+140;for(const k of['eyeL','eyeR']){const e=spt(k);tears.push({x:e.x,y:e.y+4,vx:(Math.random()-.5)*30,vy:20,life:0})}}
+ if(crying&&model&&now>tearNext){tearNext=now+140;for(const k of['eyeL','eyeR']){if(!eyeSeen(k))continue;const e=spt(k+'Low');tears.push({x:e.x,y:e.y,k,vx:(Math.random()-.5)*30,vy:20,life:0})}}
+ if(model&&act&&act.name==='panic'&&now>tearNext&&eyeSeen('eyeL')&&eyeSeen('eyeR')){tearNext=now+90;const a=spt('eyeL'),b=spt('eyeR'),c=spt(pts.crown?'crown':'headTop'),q=Math.random(),w=Math.abs(a.x-b.x);
+  tears.push({x:Math.min(a.x,b.x)-w*.2+q*w*1.4,y:c.y+(Math.min(a.y,b.y)-c.y)*(.25+.35*Math.random()),vx:(q-.5)*160,vy:-60,life:0,r:1.9})}
  cx.fillStyle='rgba(110,190,255,.9)';
- tears=tears.filter(w=>{w.life+=dt;w.vy+=500*dt;w.x+=w.vx*dt;w.y+=w.vy*dt;if(w.life>.7)return false;
-  cx.beginPath();cx.ellipse(w.x,w.y,3,4.5,0,0,7);cx.fill();return true});
+ tears=tears.filter(w=>{if(w.r&&!(act&&act.name==='panic')||w.k&&!eyeSeen(w.k))return false;w.life+=dt;w.vy+=500*dt;w.x+=w.vx*dt;w.y+=w.vy*dt;if(w.life>.7)return false;
+  cx.beginPath();cx.ellipse(w.x,w.y,3*(w.r||1),4.5*(w.r||1),0,0,7);cx.fill();return true});
  if(leafQ>0&&now>leafNext){leafQ--;leafNext=now+120+Math.random()*260;
   leaves.push({x:-30,y:CH*(.1+Math.random()*.6),vx:220+Math.random()*160,vy:20+Math.random()*40,rot:Math.random()*6,vr:3+Math.random()*5,ph:Math.random()*6,s:7+Math.random()*6,c:['#6dbb4f','#9ccc4a','#f39c32','#e8743b'][Math.random()*4|0]})}
  leaves=leaves.filter(l=>{l.ph+=dt*3;l.x+=l.vx*dt;l.y+=(l.vy+Math.sin(l.ph)*60)*dt;l.rot+=l.vr*dt;if(l.x>CW+40)return false;
@@ -548,12 +693,12 @@ let stopRainSnd=()=>{};
 function startRain(){
  if(raining)return;raining=true;document.body.classList.add('raining');lightsUp();stopRainSnd=loopNoise(1400,.6,.09,1.2);
  if(asleep)wake();
- setTimeout(()=>{if(!raining)return;if(!spraying){play('ooh');doMove('surprise',800)}
+ setTimeout(()=>{if(!raining)return;if(!spraying){play('gasp');doMove('surprise',800)}
   setTimeout(()=>{if(!raining)return;umbrella=true;if(!spraying)play('giggle');arm()},800)},1400);
  setTimeout(stopRain,14000+Math.random()*6000)}
 function stopRain(){
  raining=false;document.body.classList.remove('raining');lightsUp();stopRainSnd();
- setTimeout(()=>{umbrella=false;if(!asleep&&!spraying){play('giggle');doMove('nod',1300);fxAt('heart','headTop')}arm()},2200);
+ setTimeout(()=>{umbrella=false;if(!asleep&&!spraying){play('giggle');doMove('nod',1300);fxAt('heart','headTop');later('nostalgia',1800)}arm()},2200);
  setTimeout(startRain,60000+Math.random()*60000)}
 setTimeout(startRain,35000+Math.random()*25000);
 
@@ -621,7 +766,7 @@ function beeFly(){
   if(t<tIn){const k=t/tIn,e=k*k*(3-2*k);const P0=ring(a0,new THREE.Vector3()),T0=tang(a0,new THREE.Vector3());
    bez(S,_bq.copy(S).lerp(P0,.45).add(_bt.set(0,H*.25,0)),P0.clone().addScaledVector(T0,-rx*.9),P0,e,_bp)}
   else if(t<tIn+tOrb){const k=(t-tIn)/tOrb;ring(a0+sg*Math.PI*2*loops*k,_bp);
-   if(!said&&!busy()){said=true;play('hmm')}}
+   if(!said&&!busy()){said=true;if(Math.random()<.45)mood('panic');else play('hmm')}}
   else if(t<tIn+tOrb+tOut){const k=(t-tIn-tOrb)/tOut,e=k*k;const P1=ring(a1,new THREE.Vector3()),T1=tang(a1,new THREE.Vector3());
    const E=_bt.copy(_bc).add(E0);bez(P1,P1.clone().addScaledVector(T1,rx*1.1),_bq.copy(P1).lerp(E,.6).add(new THREE.Vector3(0,H*.2,0)),E,e,_bp)}
   else{bee.visible=false;beeOn=false;watching=null;if(buzz)buzz.stop();
@@ -639,26 +784,28 @@ setTimeout(beeFly,25000+Math.random()*15000);
 
 /* ---------- loop ---------- */
 const clock=new THREE.Clock();
-const KEYS=['hx','hy','hz','eF','eU','t0','t1','t2','t3','tw','tl','lid'];
-const TRUNK=['t0','t1','t2','t3','tw'];
+const KEYS=['hx','hy','hz','eF','eU','t0','t1','t2','t3','tw','tr','tz','tl','lid','bL','bR','bt','sL','sR','shut','nose','lt','ir','pu','bm'];
+const TRUNK=['t0','t1','t2','t3','tw','tr','tz'];
 const cur=Object.fromEntries(KEYS.map(k=>[k,0]));
 let camLift=0;const _cv=new THREE.Vector3();let lidOv=null,nextBlink=2,blinkT=-1,lookY=0,nextLook=3,umbAmt=0,sprAmt=0;
 const lerp=(a,b,k)=>a+(b-a)*k;
 const _a=new THREE.Vector3(),_b=new THREE.Vector3();
-renderer.setAnimationLoop(()=>{
- const dt=Math.min(.05,clock.getDelta()),t=clock.elapsedTime,now=performance.now();let m={};
+const tick=fix=>{
+ const real=clock.getDelta(),dt=fix||Math.min(.05,real),t=clock.elapsedTime,now=performance.now();let m={};
  if(act){const k=(now-act.t0)/act.ms;if(k>=1)act=null;else m=act.f(k)}
  // resting pose for the current mood
  if(t>nextLook){lookY=asleep?0:(Math.random()-.5)*.5;nextLook=t+2.5+Math.random()*4}
  const b={hx:.03*Math.sin(t*.7),hy:lookY,hz:.035*Math.sin(t*.5),eF:.12*Math.sin(t*1.7),eU:0,
-  t0:0,t1:.06*Math.sin(t*1.1),t2:.08*Math.sin(t*1.1+.6),t3:.1*Math.sin(t*1.1+1.2),tw:.1*Math.sin(t*.8),tl:.35*Math.sin(t*2.3),lid:0};
- if(score<35&&!crying){b.lid=.3;b.eU=-.1;b.hx+=.06}
+  t0:0,t1:.06*Math.sin(t*1.1),t2:.08*Math.sin(t*1.1+.6),t3:.1*Math.sin(t*1.1+1.2),tw:.1*Math.sin(t*.8),tr:0,tz:0,tl:.35*Math.sin(t*2.3),lid:0,bL:0,bR:0,bt:0,sL:0,sR:0,shut:0,nose:0,lt:0,ir:0,pu:0,bm:0};
+ if(score<35&&!crying){b.bt=-.6;b.sL=b.sR=-.6;b.shut=.6;b.lid=.3;b.eU=-.1;b.hx+=.06}
  if(drowsy){b.lid=.55;b.hx+=.08;b.eF*=.4;b.eU=-.06}
  if(hungry){Object.assign(b,{t0:-.15,t1:-.35+.05*Math.sin(t*3),t2:-.4,t3:-.3,tw:0,lid:.2,eU:-.08});b.hx+=.05}
  if(watching&&!asleep){const fl=watching.fly,yaw=Math.max(-.85,Math.min(.85,Math.atan2(watching.x,fl?Math.max(watching.z,.35*H):watching.z)));b.hy=yaw;b.hx+=fl?-.1:.18;b.lid=0;b.eU=.1;b.hz=-yaw*.12;if(fl){b.eF+=.22*Math.sin(t*13)}}
- if(crying){Object.assign(b,{hx:.16,hz:.04*Math.sin(t*9),eF:0,eU:-.22,lid:.55})}
+ if(crying){Object.assign(b,{hx:.16,hz:.04*Math.sin(t*9),eF:0,eU:-.22,lid:.55,bt:-1,sL:-1,sR:-1,lt:-.25})}
  if(breezy&&!asleep){b.eF+=.32*Math.sin(t*9)+.15;b.eU+=.15;b.tl=.6*Math.sin(t*6);b.lid=Math.max(b.lid,.35)}
- if(asleep){Object.assign(b,{hx:.22+.02*Math.sin(t*1.3),hy:0,hz:.05,eF:0,eU:-.18,t0:.08,t1:.15+.03*Math.sin(t*1.3),t2:.1,t3:.05,tw:0,tl:.06*Math.sin(t),lid:1})}
+ if(asleep){Object.assign(b,{hx:.22+.02*Math.sin(t*1.3),hy:0,hz:.05,eF:0,eU:-.18,t0:.08,t1:.15+.03*Math.sin(t*1.3),t2:.1,t3:.05,tw:0,tl:.06*Math.sin(t),lid:1,shut:.8,sL:.3,sR:.3})}
+ // show the feeling to whoever is watching (a curious look stays on the ants or the bee)
+ if(act&&moods[act.name]&&!(act.name==='curious'&&watching)){b.hy=Math.max(-.5,Math.min(.5,.7*Math.atan2(camera.position.x,camera.position.z)));b.hx=b.hz=0;b.lid=0}
  // umbrella / spray take over the trunk
  umbAmt+=((umbrella&&!spraying?1:0)-umbAmt)*Math.min(1,dt*4);
  {// while the umbrella is up, lift and widen the view so the whole canopy stays on screen
@@ -666,7 +813,8 @@ renderer.setAnimationLoop(()=>{
   controls.maxDistance=4*(1+want*Zm);
   if(Math.abs(d)>1e-5){_cv.subVectors(camera.position,controls.target).multiplyScalar(1+d*Zm/(1+(want-d)*Zm));
    controls.target.y+=d*H*.16;camera.position.copy(controls.target).add(_cv);camera.position.y+=d*H*.04}}sprAmt+=((spraying?1:0)-sprAmt)*Math.min(1,dt*8);
- const U={t0:-.55,t1:-.8,t2:-.7,t3:-.5,tw:.1},P={t0:-.2,t1:-.35+.06*Math.sin(t*7),t2:-.3,t3:-.2+.08*Math.sin(t*9),tw:.08*Math.sin(t*3)};
+ const U=pts.grip?{t0:-.21,t1:-.85,t2:-.95,t3:-.95,tw:-.35,tr:.35,tz:-.55}   // a J: the opening faces straight up around the stick
+  :{t0:-.55,t1:-.8,t2:-.7,t3:-.5,tw:.1,tr:0,tz:0},P={t0:-.2,t1:-.35+.06*Math.sin(t*7),t2:-.3,t3:-.2+.08*Math.sin(t*9),tw:.08*Math.sin(t*3),tr:0,tz:0};
  for(const k of TRUNK){b[k]=lerp(b[k],U[k],umbAmt);b[k]=lerp(b[k],P[k],sprAmt);if(umbAmt>.05||sprAmt>.05)m[k]=0}
  if(sprAmt>.05){b.lid=Math.max(b.lid,.55*sprAmt);b.hx-=.1*sprAmt;b.eF+=.2*Math.sin(t*8)*sprAmt}
  // blinking while awake
@@ -679,9 +827,9 @@ renderer.setAnimationLoop(()=>{
  if(model){
   rot('head',cur.hx,cur.hy,cur.hz);
   rot('ear.L',0,-cur.eF,cur.eU);rot('ear.R',0,cur.eF,-cur.eU);
-  rot('trunk.0',cur.t0,0,0);rot('trunk.1',cur.t1,cur.tw,0);rot('trunk.2',cur.t2,cur.tw*.6,0);rot('trunk.3',cur.t3,0,0);
+  rot('trunk.0',cur.t0,0,0);rot('trunk.1',cur.t1,cur.tw,cur.tr);rot('trunk.2',cur.t2,cur.tw*.6,cur.tr);rot('trunk.3',cur.t3,0,cur.tz);
   rot('tail.0',0,cur.tl*.6,0);rot('tail.1',0,cur.tl*.8,0);
-  lids(cur.lid);updateGaze(dt,t);
+  lids(cur.lid);setFace(cur);updateGaze(dt,t);
  }
  const breathe=Math.sin(t*(asleep?1.3:2))*(asleep?.014:.008);
  pivot.position.set(m.x||0,m.y||0,0);
@@ -690,22 +838,24 @@ renderer.setAnimationLoop(()=>{
  controls.update();scene.updateMatrixWorld();
  if(model){
   // umbrella rides on the trunk tip, kept upright and leaning back over the head
-  umb.visible=umbAmt>.02;
+  const open=pts.grip?Math.max(0,(umbAmt-.75)/.25):umbAmt;   // the trunk curls first, then the umbrella opens in its grip
+  umb.visible=open>.02;
   if(umb.visible){
    // the handle sits in the trunk tip and the canopy is aimed at a spot just above the head
    // keep it near upright and long enough that even the lowest edge of the tilted canopy
    // stays above the top of the head (rim: local height .385, radius .36)
-   wpt('tip',umb.position);wpt(pts.crown?'crown':'headTop',_u);
+   wpt(pts.grip?'grip':'tip',umb.position);umb.userData.hook.visible=!pts.grip;wpt(pts.crown?'crown':'headTop',_u);
    const topY=_u.y;_u.y+=H*.3;_u.sub(umb.position);_u.y=Math.max(_u.y,.01);   // aim at a spot well above the crown
    const hz=Math.hypot(_u.x,_u.z),tilt=Math.min(Math.atan2(hz,_u.y),.45);
    if(hz>1e-6){_u.x*=Math.sin(tilt)/hz;_u.z*=Math.sin(tilt)/hz}_u.y=Math.cos(tilt);
    umb.quaternion.setFromUnitVectors(_Y,_u);umb.rotateOnWorldAxis(_Z,.04*Math.sin(t*1.7));
+   if(pts.grip)umb.position.addScaledVector(_u,-.045);      // the end of the stick sits inside the trunk tip
    const need=topY-umb.position.y,den=.385*Math.cos(tilt+.04)-.36*Math.sin(tilt+.04);
    const sc=Math.min(1.3,Math.max(.8,need/den)),U=umb.userData;
    // trunk tip too low for that size: lengthen the stick so the canopy's lowest edge still clears the head
    const ext=Math.max(0,need/(sc*Math.cos(tilt+.04))-.385+.36*Math.tan(tilt+.04)+.03);
    U.top.position.y=ext;U.shaft.scale.y=(.5+ext)/.5;U.shaft.position.y=(.5+ext)/2;
-   umb.scale.setScalar(Math.max(.01,umbAmt)*sc);umb.updateMatrixWorld();
+   umb.scale.setScalar(Math.max(.01,open)*sc);umb.updateMatrixWorld();
    const Rr=U.R;let l=1e9,rr=-1e9,tp=1e9,bt=-1e9;
    for(let i=0;i<8;i++){const a=i/8*Math.PI*2;_a.set(Math.cos(a)*Rr,.5-Rr*.55+ext,Math.sin(a)*Rr);umb.localToWorld(_a);const s=scr(_a);l=Math.min(l,s.x);rr=Math.max(rr,s.x);bt=Math.max(bt,s.y)}
    _a.set(0,.5+ext,0);umb.localToWorld(_a);tp=scr(_a).y;
@@ -714,7 +864,10 @@ renderer.setAnimationLoop(()=>{
    for(let i=0;i<=8;i++){const ph=i/8*1.05;for(let j=0;j<32;j++){const th=j/32*Math.PI*2;
     _a.set(Rr*Math.sin(ph)*Math.cos(th),Rr*Math.cos(ph)*.55,Rr*Math.sin(ph)*Math.sin(th)).applyMatrix4(umbCanopy.matrixWorld);
     const s2=scr(_a),k=Math.round(s2.x/4);if(!env.has(k)||env.get(k)>s2.y)env.set(k,s2.y)}}
-   for(let k=Math.round(l/4);k<=Math.round(rr/4);k++)if(!env.has(k)){const a1=env.get(k-1),b1=env.get(k+1);if(a1!=null&&b1!=null)env.set(k,(a1+b1)/2)}
+   // keep only the canopy's top curve (upper hull): steady from frame to frame and without gaps, so no drop slips through
+   const hull=[];for(const k of[...env.keys()].sort((a,b)=>a-b)){const p=[k,env.get(k)];
+    while(hull.length>1){const[a,b]=hull.slice(-2);if((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])<=0)hull.pop();else break}hull.push(p)}
+   for(let i=1;i<hull.length;i++){const[a,b]=[hull[i-1],hull[i]];for(let k=a[0];k<=b[0];k++)env.set(k,a[1]+(b[1]-a[1])*(k-a[0])/(b[0]-a[0]))}
    canopyRect={l,r:rr,t:tp,b:bt,cx:(l+rr)/2,env}}
   // keep the banana bubble beside the head
   if(hungry||!thought.classList.contains('off')){const p=spt('headTop');
@@ -722,10 +875,11 @@ renderer.setAnimationLoop(()=>{
  }
  renderer.render(scene,camera);
  drawFx(now,dt);
-});
-window.ellu={T:{camera,controls,scene},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,bee:beeFly,startRain,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
+};
+renderer.setAnimationLoop(()=>tick());
+window.ellu={T:{camera,controls,scene},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,mood,sounds:()=>Object.fromEntries([...new Set([...Object.keys(S),...Object.keys(MORE)])].map(n=>[n,pool(n).length])),measure,play,step(n=60){for(let i=0;i<n;i++)tick(.033)},umbrellaNow(on=true){raining=umbrella=on},get rain(){return{drops,env:canopyRect&&canopyRect.env}},bee:beeFly,startRain,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
  hungerNow(){clearTimeout(hungerT);hungry=true;hungerAge=0;thought.classList.remove('off');play('rumble');doMove('rumble',1000)},feed,
- get state(){return{asleep,drowsy,hungry,crying,raining,umbrella,breezy,spraying,watching:!!watching,bones:Object.keys(bones).length,lids:lidRig.length}}};
+ get state(){return{mood:act&&moods[act.name]?act.name:null,asleep,drowsy,hungry,crying,raining,umbrella,breezy,spraying,watching:!!watching,bones:Object.keys(bones).length,lids:lidRig.length}}};
 arm();startHunger();
 }
 </script>
