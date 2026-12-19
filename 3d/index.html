@@ -2,11 +2,37 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- only these places may supply code, fonts or data; everything else is refused -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://unpkg.com/three@0.170.0/; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' blob:; media-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffd24a">
 <title>Ellu 3D</title>
 <meta name="description" content="Ellu, a touch-reactive 3D baby elephant. Tap the head, trunk, ears, belly, feet or tail.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" href="ellu.glb" as="fetch" crossorigin>
+<!-- three.js: exact version, and the browser checks each file against its fingerprint before running it -->
+<script type="importmap">
+{
+"imports": {
+"three": "https://unpkg.com/three@0.170.0/build/three.module.min.js",
+"three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+},
+"integrity": {
+"https://unpkg.com/three@0.170.0/build/three.module.min.js": "sha384-IDC7sAMAIMB/TZ6dgKKPPAKZ2bXXXP8+FBMBC8cU319eBhKITx+PaalhfDkDNH28",
+"https://unpkg.com/three@0.170.0/examples/jsm/controls/OrbitControls.js": "sha384-aJoe4qqS/DgF2jh9njAuvA6QIveJYoCuYOfYjdFY8P3eawzmc9bEQ40jq2TvOyuP",
+"https://unpkg.com/three@0.170.0/examples/jsm/environments/RoomEnvironment.js": "sha384-9ItPPH2vgKbkvgrqTKq7ptGYe+WuAnqlZtlqleJW4/CJjnM5R7C+efD6iS7ADPJ9",
+"https://unpkg.com/three@0.170.0/examples/jsm/loaders/GLTFLoader.js": "sha384-Lq1Wl94so5JCKGDvezrdVMJhdeKQkwb8iwRo59QrPPd61CnrCJZLxYmFlQ8ZuOKR",
+"https://unpkg.com/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js": "sha384-wOjwauvHlJO7K6APr7FmMGH2nupQa3Ndzas9bJZhsAMOK055efJud8ns4aYmASKv"
+}
+}
+</script>
+<link rel="modulepreload" href="https://unpkg.com/three@0.170.0/build/three.module.min.js" integrity="sha384-IDC7sAMAIMB/TZ6dgKKPPAKZ2bXXXP8+FBMBC8cU319eBhKITx+PaalhfDkDNH28" crossorigin>
+<link rel="modulepreload" href="https://unpkg.com/three@0.170.0/examples/jsm/controls/OrbitControls.js" integrity="sha384-aJoe4qqS/DgF2jh9njAuvA6QIveJYoCuYOfYjdFY8P3eawzmc9bEQ40jq2TvOyuP" crossorigin>
+<link rel="modulepreload" href="https://unpkg.com/three@0.170.0/examples/jsm/environments/RoomEnvironment.js" integrity="sha384-9ItPPH2vgKbkvgrqTKq7ptGYe+WuAnqlZtlqleJW4/CJjnM5R7C+efD6iS7ADPJ9" crossorigin>
+<link rel="modulepreload" href="https://unpkg.com/three@0.170.0/examples/jsm/loaders/GLTFLoader.js" integrity="sha384-Lq1Wl94so5JCKGDvezrdVMJhdeKQkwb8iwRo59QrPPd61CnrCJZLxYmFlQ8ZuOKR" crossorigin>
+<link rel="modulepreload" href="https://unpkg.com/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js" integrity="sha384-wOjwauvHlJO7K6APr7FmMGH2nupQa3Ndzas9bJZhsAMOK055efJud8ns4aYmASKv" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
@@ -33,6 +59,13 @@ h1{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 34px)
 @keyframes swing{20%{transform:rotate(12deg)}45%{transform:rotate(-8deg)}70%{transform:rotate(4deg)}}
 .fx{position:fixed;left:0;top:0;pointer-events:none;z-index:4;animation:rise 1.4s ease-out forwards}
 @keyframes rise{0%{opacity:0;transform:translate(var(--x),var(--y)) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translate(var(--x),calc(var(--y) - 90px)) scale(1)}}
+/* clouds drift behind Ellu */
+#sky{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.cloud3{position:absolute;left:0;top:0;will-change:transform;transition:filter 1.5s,opacity 1.5s;opacity:.95}
+.cloud3 svg{display:block;width:100%;height:auto}
+.raining .cloud3{filter:brightness(.72) saturate(.6)}
+.dark .cloud3{filter:brightness(.42) saturate(1.3);opacity:.6}
+.paused *{animation-play-state:paused!important}
 /* ants */
 #ants{position:fixed;inset:0;pointer-events:none;z-index:2;overflow:hidden}
 .ant{position:absolute;left:0;top:0;width:26px;height:16px}
@@ -54,6 +87,7 @@ h1{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 34px)
 </head>
 <body>
 <div id="load">Loading Ellu… <span id="pct"></span></div>
+<div id="sky" aria-hidden="true"></div>
 <canvas id="view" aria-label="Ellu the 3D elephant. Tap the head, trunk, ears, belly, feet or tail. Hold the trunk to spray water."></canvas>
 <div id="ants" aria-hidden="true"></div>
 <canvas id="fxc" aria-hidden="true"></canvas>
@@ -78,10 +112,6 @@ h1{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 34px)
   <ellipse cx="20" cy="66" rx="3" ry="6" fill="#fff" opacity=".7"/>
  </svg>
 </button>
-
-<script type="importmap">
-{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.170.0/examples/jsm/"}}
-</script>
 <script type="module">
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -90,6 +120,29 @@ import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 {
 const $=i=>document.getElementById(i);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- pause when the page is minimized, hidden or not the active window ----------
+   Everything below uses these stand-ins for the browser's clock and timers, so time itself stops while paused. */
+const W0=window,P0=W0.performance;let paused=false,pausedAt=0,lostMs=0,timerId=0,onPause=[];
+const performance={now:()=>(paused?pausedAt:P0.now())-lostMs};
+const timers=new Map(),frames=new Map();
+function runTimer(id){const T=timers.get(id);T.at=P0.now();T.h=W0.setTimeout(()=>{
+  if(T.every==null)timers.delete(id);else{T.left=T.every;runTimer(id)}T.fn()},T.left)}
+function addTimer(fn,ms=0,every=null){const id=++timerId;timers.set(id,{fn,left:ms,every});if(!paused)runTimer(id);return id}
+const setTimeout=(fn,ms)=>addTimer(fn,ms),setInterval=(fn,ms)=>addTimer(fn,ms,ms);
+const clearTimeout=id=>{const T=timers.get(id);if(T){W0.clearTimeout(T.h);timers.delete(id)}},clearInterval=clearTimeout;
+function runFrame(id){frames.get(id).h=W0.requestAnimationFrame(()=>{const F=frames.get(id);frames.delete(id);F.fn(performance.now())})}
+const requestAnimationFrame=fn=>{const id=++timerId;frames.set(id,{fn});if(!paused)runFrame(id);return id};
+function setPaused(on){if(on===paused)return;
+ if(on){pausedAt=P0.now();paused=true;
+  for(const T of timers.values()){W0.clearTimeout(T.h);T.left=Math.max(0,T.left-(pausedAt-T.at))}
+  for(const F of frames.values())W0.cancelAnimationFrame(F.h)}
+ else{lostMs+=P0.now()-pausedAt;paused=false;for(const id of[...timers.keys()])runTimer(id);for(const id of[...frames.keys()])runFrame(id)}
+ document.body.classList.toggle('paused',on);for(const f of onPause)f(on)}
+document.addEventListener('visibilitychange',()=>setPaused(document.hidden));
+addEventListener('blur',()=>setPaused(true));addEventListener('pagehide',()=>setPaused(true));
+for(const ev of['focus','pageshow'])addEventListener(ev,()=>{if(!document.hidden)setPaused(false)});
+addEventListener('pointerdown',()=>setPaused(false),true);
 
 /* ---------- sound (synthesized, same voices as the 2D page) ---------- */
 let ac=null;
@@ -107,6 +160,7 @@ function noise(t,d,v,f0,f1){const c=ac,b=c.createBuffer(1,Math.ceil(c.sampleRate
  s.connect(f);f.connect(g);g.connect(c.destination);s.start(t)}
 const r=()=>0.94+Math.random()*.12;
 let trumpetBuf=null;
+onPause.push(on=>{if(ac)(on?ac.suspend():ac.resume()).catch(()=>{})});
 const S={
  giggle(t){const k=r();for(let i=0;i<5;i++)tone('triangle',(640+(i%2)*140)*k,560*k,t+i*.11,.09,.25,{vib:30,depth:20})},
  trumpet(t){if(trumpetBuf){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=trumpetBuf;s.playbackRate.value=r();g.gain.value=.8;s.connect(g);g.connect(ac.destination);s.start(t);return}
@@ -250,6 +304,7 @@ ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
 // pivot (squash/bounce from the feet) > spin (turns) > model
 const pivot=new THREE.Group(),spin=new THREE.Group();scene.add(pivot);pivot.add(spin);
 let model=null,H=1,box=null;
+const touchable=[];                             // what a tap is tested against: the skin, not the thin eye layers
 const faces=[];                                 // skin pieces that carry the face shapes
 
 function size(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;
@@ -420,6 +475,7 @@ new GLTFLoader().load('ellu.glb',g=>{
  H=box.max.y-box.min.y;spin.add(model);
  box=new THREE.Box3().setFromObject(model);
  setupRig();
+ model.traverse(o=>{if(o.isMesh&&!/^(Lids|Iris)/.test(o.name))touchable.push(o);else if(o.isMesh)o.castShadow=false});
  $('load').classList.add('done');setTimeout(()=>$('load').style.display='none',600);size();
 },e=>{if(e.total)$('pct').textContent=Math.round(e.loaded/e.total*100)+'%';else $('pct').textContent=Math.round(e.loaded/1e6*10)/10+' MB'},
  ()=>{$('load').textContent='Could not load Ellu'});
@@ -564,7 +620,7 @@ function react(z,ex,ey){
 /* ---------- touch: tap = react, hold the trunk = spray water ---------- */
 const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let down=null,holdT=null;
 function pick(e){if(!model)return null;ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
- const hit=ray.intersectObject(model,true)[0];if(!hit)return null;
+ const hit=ray.intersectObjects(touchable,false)[0];if(!hit)return null;
  if(pts.mouth){const z=zoneOf(spin.worldToLocal(hit.point.clone()),hit.object,hit);return(z==='head'||z==='belly')&&hit.point.distanceTo(wpt('mouth'))<H*.18?'mouth':z}
  return zoneOf(spin.worldToLocal(hit.point.clone()),hit.object,hit)}
 canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};clearTimeout(holdT);
@@ -687,6 +743,17 @@ function drawFx(now,dt){
   cx.save();cx.translate(l.x,l.y);cx.rotate(l.rot);cx.fillStyle=l.c;cx.beginPath();cx.ellipse(0,0,l.s,l.s*.45,0,0,7);cx.fill();
   cx.strokeStyle='rgba(0,0,0,.25)';cx.lineWidth=1;cx.beginPath();cx.moveTo(-l.s,0);cx.lineTo(l.s,0);cx.stroke();cx.restore();return true});
 }
+
+/* ---------- clouds: drift across the top, faster in the breeze ---------- */
+const sky=$('sky'),clouds=[];
+const PUFF=[[[40,62,26],[72,44,34],[112,40,38],[150,54,30],[176,66,20]],[[34,64,22],[66,50,30],[104,52,28],[138,36,34],[170,60,24]],[[38,60,24],[78,38,36],[120,56,28],[156,62,22]]];
+for(let i=0;i<6;i++){const el=document.createElement('div'),p=PUFF[i%3],shape=p.map(c=>`<circle cx="${c[0]}" cy="${c[1]}" r="${c[2]}"/>`).join('')+'<rect x="14" y="58" width="184" height="30" rx="15"/>';
+ el.className='cloud3';el.innerHTML=`<svg viewBox="0 0 212 92"><defs><linearGradient id="cg${i}" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="88"><stop offset=".35" stop-color="#fff"/><stop offset="1" stop-color="#dfe8f5"/></linearGradient></defs><g fill="url(#cg${i})">${shape}</g></svg>`;
+ sky.appendChild(el);clouds.push({el,x:(i+.15+Math.random()*.5)/6,y:[.03,.15,.07,.2,.01,.12][i],s:[1,.62,.8,.5,.7,.9][i],v:[13,8,10,6,9,12][i]})}
+function drawClouds(dt,t){const base=Math.max(120,Math.min(250,CW*.24));
+ clouds.forEach((c,i)=>{const w=base*c.s,span=CW+w+60;c.x+=c.v*(1+wind*5)*(reduce?.3:1)*dt/span;if(c.x>1)c.x-=1;
+  const W=Math.round(w);if(c.w!==W){c.w=W;c.el.style.width=W+'px'}
+  c.el.style.transform=`translate3d(${(c.x*span-w-30).toFixed(1)}px,${(c.y*CH+Math.sin(t*.4+i)*3).toFixed(1)}px,0)`})}
 
 /* ---------- rain: Ellu holds up an umbrella ---------- */
 let stopRainSnd=()=>{};
@@ -874,12 +941,25 @@ const tick=fix=>{
    thought.style.transform=`translate(${Math.max(8,Math.min(innerWidth-104,p.x+10))}px,${Math.max(8,p.y-100)}px)`}
  }
  renderer.render(scene,camera);
- drawFx(now,dt);
+ drawFx(now,dt);drawClouds(dt,t);
 };
-renderer.setAnimationLoop(()=>tick());
-window.ellu={T:{camera,controls,scene},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,mood,sounds:()=>Object.fromEntries([...new Set([...Object.keys(S),...Object.keys(MORE)])].map(n=>[n,pool(n).length])),measure,play,step(n=60){for(let i=0;i<n;i++)tick(.033)},umbrellaNow(on=true){raining=umbrella=on},get rain(){return{drops,env:canopyRect&&canopyRect.env}},bee:beeFly,startRain,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
+/* slow device: draw fewer pixels until it runs smoothly (never below 1 per screen point).
+   If that does not help (e.g. battery saver holds the screen at 30 frames a second), go back to the sharper picture. */
+let ratio=Math.min(2,devicePixelRatio||1),sharper=0,before=0,settled=false,slowSum=0,slowN=0,lastF=0;
+function setRatio(r){ratio=r;renderer.setPixelRatio(r);renderer.setSize(innerWidth,innerHeight,false)}
+function keepSmooth(){const n=performance.now(),d=n-lastF;lastF=n;if(settled||d>250||!model)return;   // ignore hiccups and loading
+ slowSum+=d;if(++slowN<90)return;const avg=slowSum/slowN;slowSum=slowN=0;
+ if(sharper&&avg>before*.92){setRatio(sharper);settled=true;return}
+ sharper=0;if(avg>24&&ratio>1){sharper=ratio;before=avg;setRatio(Math.max(1,ratio-.35))}}
+const frameLoop=()=>{tick();keepSmooth()};
+renderer.setAnimationLoop(frameLoop);
+onPause.push(on=>{if(on)renderer.setAnimationLoop(null);
+ else{const e=clock.elapsedTime;clock.getDelta();clock.elapsedTime=e;renderer.setAnimationLoop(frameLoop)}});   // skip the time that was lost
+if(document.hidden)setPaused(true);
+// test tools, only when run on your own computer
+if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.ellu={keepSmooth,T:{camera,controls,scene,renderer},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,mood,sounds:()=>Object.fromEntries([...new Set([...Object.keys(S),...Object.keys(MORE)])].map(n=>[n,pool(n).length])),measure,play,step(n=60){for(let i=0;i<n;i++)tick(.033)},umbrellaNow(on=true){raining=umbrella=on},get rain(){return{drops,env:canopyRect&&canopyRect.env}},bee:beeFly,startRain,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
  hungerNow(){clearTimeout(hungerT);hungry=true;hungerAge=0;thought.classList.remove('off');play('rumble');doMove('rumble',1000)},feed,
- get state(){return{mood:act&&moods[act.name]?act.name:null,asleep,drowsy,hungry,crying,raining,umbrella,breezy,spraying,watching:!!watching,bones:Object.keys(bones).length,lids:lidRig.length}}};
+ pause:setPaused,get state(){return{paused,now:performance.now(),audio:ac&&ac.state,timers:timers.size,mood:act&&moods[act.name]?act.name:null,asleep,drowsy,hungry,crying,raining,umbrella,breezy,spraying,watching:!!watching,bones:Object.keys(bones).length,lids:lidRig.length}}};
 arm();startHunger();
 }
 </script>
