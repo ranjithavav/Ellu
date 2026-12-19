@@ -8,7 +8,9 @@ faces and movements.
 There are two versions:
 
 - **2D** – `index.html`, a drawn (SVG) Ellu.
+ https://ranjithavav.github.io/Ellu/
 - **3D** – `3d/index.html`, a rigged 3D model shown with three.js.
+ https://ranjithavav.github.io/Ellu/3d/
 
 ## What Ellu does
 
