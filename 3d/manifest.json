@@ -1,0 +1,23 @@
+{
+  "name": "Ellu 3D",
+  "short_name": "Ellu",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFD24A",
+  "theme_color": "#FFD24A",
+  "icons": [
+    {
+      "src": "046E0C28-18C0-4EBD-B0C7-9EE84B7C541E.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "046E0C28-18C0-4EBD-B0C7-9EE84B7C541E.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
