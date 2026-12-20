@@ -6,28 +6,25 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://unpkg.com/three@0.170.0/; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' blob:; media-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffd24a">
+<meta name="theme-color" content="#ffe000">
 <!-- Website favicon -->
 <link rel="icon" type="image/png"
 href="046E0C28-18C0-4EBD-B0C7-9EE84B7C541E.png">
-
 <!-- iPhone Home Screen Icon -->
 <link rel="apple-touch-icon"
 href="046E0C28-18C0-4EBD-B0C7-9EE84B7C541E.png">
-
 <!-- Android PWA Manifest -->
 <link rel="manifest" href="manifest.json">
-
 <!-- App display settings -->
 <meta name="theme-color" content="#FFD24A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ellu">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Ellu 3D</title>
-<meta name="description" content="Ellu, a touch-reactive 3D baby elephant. Tap the head, trunk, ears, belly, feet or tail.">
 <meta property="og:image" content="https://raw.githubusercontent.com/ranjithavav/Ellu/refs/heads/main/3d/749314167-43949610-512d-443d-84d7-1864f52fd85b.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://raw.githubusercontent.com/ranjithavav/Ellu/refs/heads/main/3d/749314167-43949610-512d-443d-84d7-1864f52fd85b.png">
+<title>Ellu 3D</title>
+<meta name="description" content="Ellu, a touch-reactive 3D baby elephant. Tap the head, trunk, ears, belly, feet or tail.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" href="ellu.glb" as="fetch" crossorigin>
@@ -56,7 +53,7 @@ href="046E0C28-18C0-4EBD-B0C7-9EE84B7C541E.png">
 <style>
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{height:100dvh;overflow:hidden;background:radial-gradient(120% 80% at 50% 35%,#ffe07a 0%,#ffd24a 55%,#f5b92e 100%);transition:background 1.2s;
+body{height:100dvh;overflow:hidden;background:radial-gradient(110% 85% at 50% 38%,#fff23a 0%,#ffe000 45%,#ffb800 78%,#ff9500 100%);transition:background 1.2s;
  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:system-ui,sans-serif}
 body.raining{background:radial-gradient(120% 80% at 50% 35%,#b9c7d6 0%,#93a6ba 55%,#73879c 100%)}
 body.dark{background:radial-gradient(120% 80% at 50% 35%,#2a2347 0%,#15112a 60%,#0b0918 100%)}
@@ -198,6 +195,9 @@ const S={
  lick(t){noise(t,.25,.15,2600,1200);tone('sine',900,480,t,.2,.08)},
  chew(t){for(let i=0;i<7;i++)noise(t+i*.28,.07,.28,1300,700)},
  gulp(t){tone('sine',320,110,t,.2,.35)},
+ slurp(t){noise(t,1.35,.42,420,1500);for(let i=0;i<11;i++){const f=230+Math.random()*260;tone('sine',f,f*1.9,t+.05+i*.115+Math.random()*.04,.08,.3)}},
+ splash(t){noise(t,.3,.6,1500,500);for(let i=0;i<4;i++){const f=500+Math.random()*500;tone('sine',f,f*1.6,t+.06+i*.06,.07,.2)}},
+ thud(t){tone('sine',150,60,t,.16,.4);tone('triangle',820,700,t,.18,.07);noise(t,.07,.15,900,500)},
  hmm(t){tone('triangle',260,330,t,.25,.18,{vib:6,depth:8});tone('triangle',330,300,t+.28,.3,.15)},
   sarcasm(t){const k=r();tone('triangle',330*k,300*k,t,.22,.22);tone('triangle',250*k,390*k,t+.26,.2,.22);tone('triangle',390*k,215*k,t+.46,.55,.24,{vib:5,depth:8})},
  determined(t){noise(t,.16,.3,700,350);tone('sawtooth',150,135,t+.05,.35,.28,{lp:700});tone('sawtooth',190,300,t+.5,.45,.26,{lp:1100,vib:8,depth:8})},
@@ -458,6 +458,7 @@ function updateGaze(dt,t){
  let gx=Math.max(-1,Math.min(1,yaw/.7))*.3, gy=Math.max(-1,Math.min(1,pitch/.6))*.2;
  if(!watching){gx+=.05*Math.sin(t*.43);gy+=.03*Math.sin(t*.61)}   // little idle drift
  if(act&&act.f.eyes){const g=act.f.eyes((performance.now()-act.t0)/act.ms,t);gx=g[0];gy=g[1]}
+ if(drink&&drink.eyes){gx=drink.eyes[0];gy=drink.eyes[1]}
  gazeCur.x+=(gx-gazeCur.x)*Math.min(1,dt*10);gazeCur.y+=(gy-gazeCur.y)*Math.min(1,dt*10);
  gazeU.value.copy(gazeCur);
 }
@@ -621,6 +622,7 @@ const R={
 let same={z:'',n:0,t:0};
 function react(z,ex,ey){
  if(asleep){wake();return}
+ if(drink){play('giggle');fx('heart',ex,ey,2);return}      // busy drinking: a happy giggle, no big moves
  const now=Date.now();
  if(z==='mouth'&&(crying||hungry))z='head';
  if(crying&&z==='head'){stopCry();score=clamp(score+12);play('sniff');doMove('nod',1300);fx('heart',ex,ey);busyFor(1400);return}
@@ -643,7 +645,7 @@ function pick(e){if(!model)return null;ptr.set(e.clientX/innerWidth*2-1,-(e.clie
  if(pts.mouth){const z=zoneOf(spin.worldToLocal(hit.point.clone()),hit.object,hit);return(z==='head'||z==='belly')&&hit.point.distanceTo(wpt('mouth'))<H*.18?'mouth':z}
  return zoneOf(spin.worldToLocal(hit.point.clone()),hit.object,hit)}
 canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};clearTimeout(holdT);
- const z=pick(e);if(z==='trunk'&&!asleep)holdT=setTimeout(()=>{if(down){A();startSpray()}},450)});
+ const z=pick(e);if(z==='trunk'&&!asleep&&!drink)holdT=setTimeout(()=>{if(down){A();startSpray()}},450)});
 canvas.addEventListener('pointermove',e=>{if(down&&!spraying&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>8)clearTimeout(holdT)});
 canvas.addEventListener('pointerup',e=>{
  clearTimeout(holdT);if(spraying){stopSpray();down=null;return}
@@ -654,7 +656,7 @@ canvas.addEventListener('pointerup',e=>{
 for(const ev of['pointercancel','blur'])addEventListener(ev,()=>{clearTimeout(holdT);down=null;stopSpray()});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 let stopHiss=()=>{};
-function startSpray(){if(spraying||asleep)return;spraying=true;controls.enabled=false;stopCry();play('giggle');stopHiss=loopNoise(3200,1.4,.07,.15);arm()}
+function startSpray(){if(spraying||asleep||drink)return;spraying=true;controls.enabled=false;stopCry();play('giggle');stopHiss=loopNoise(3200,1.4,.07,.15);arm()}
 function stopSpray(){if(!spraying)return;spraying=false;controls.enabled=true;stopHiss();play('giggle');doMove('nod',1000);busyFor(1000);arm();later('pride',1100)}
 
 /* ---------- light bulb ---------- */
@@ -662,7 +664,7 @@ function lightsUp(){const k=light?1:.22,w=raining?.72:1;
  hemi.intensity=1.1*k*w;key.intensity=(light?2.2:.35)*w;scene.environmentIntensity=(light?.6:.12)*w;rim.intensity=light?1.2:.6;rim.color.set(light?0xfff0d8:0x8f86ff)}
 const bulb=$('bulb');
 let flips=[];
-bulb.addEventListener('click',()=>{A();light=!light;flips=flips.filter(t=>Date.now()-t<4000);flips.push(Date.now());const flicker=flips.length>=4;if(flicker)flips=[];play('click');document.body.classList.toggle('dark',!light);bulb.setAttribute('aria-pressed',light);
+bulb.addEventListener('click',()=>{A();stopDrink();light=!light;flips=flips.filter(t=>Date.now()-t<4000);flips.push(Date.now());const flicker=flips.length>=4;if(flicker)flips=[];play('click');document.body.classList.toggle('dark',!light);bulb.setAttribute('aria-pressed',light);
  bulb.classList.remove('swing');void bulb.offsetWidth;bulb.classList.add('swing');lightsUp();
  if(flicker){if(asleep)wake();mood('panic');arm();if(!light)setTimeout(()=>{if(!light)sleep()},4500);return}        // flickering lights are scary
  if(!light){if(!asleep){play('gasp');doMove('surprise',800);setTimeout(()=>{if(!light)sleep()},1400)}}
@@ -674,7 +676,7 @@ function startHunger(){clearTimeout(hungerT);hungerT=setTimeout(()=>{if(asleep||
  hungry=true;hungerAge=0;thought.classList.remove('off');play('rumble');doMove('rumble',1000);
  clearInterval(hungerI);hungerI=setInterval(()=>{if(!hungry||asleep||busy()||spraying)return;hungerAge++;
   if(hungerAge%4===0){score=clamp(score-8);cry()}else if(hungerAge%2){play('rumble');doMove('rumble',1000)}else play(Math.random()<.5?'lick':'whimper')},5000)},40000)}
-function feed(){if(!hungry)return;A();if(asleep)wake();hungry=false;clearInterval(hungerI);stopCry();
+function feed(){if(!hungry||drink)return;A();if(asleep)wake();hungry=false;clearInterval(hungerI);stopCry();
  const m=spt('mouth'),b=banana.getBoundingClientRect();
  banana.style.transform=`translate(${m.x-(b.left+b.width/2)}px,${m.y-(b.top+b.height/2)}px) scale(.3) rotate(40deg)`;banana.classList.add('fly');
  play('gulp');busyFor(3600);
@@ -693,7 +695,7 @@ const antSVG='<svg viewBox="0 0 26 16"><g stroke="#2a1a10" stroke-width="1.4" st
 const floor=new THREE.Plane(new THREE.Vector3(0,1,0),0),_fp=new THREE.Vector3();
 function floorY(){if(!model)return innerHeight*.75;return scr(spin.localToWorld(new THREE.Vector3(0,0,H*.32))).y}
 function ants(){
- if(raining||!model||beeOn){nextAnts();return}
+ if(raining||!model||beeOn||drink){nextAnts();return}
  const W=innerWidth,Hh=innerHeight,n=3+Math.floor(Math.random()*4),dir=Math.random()<.5?1:-1;
  const fy=floorY(),y=Math.max(fy-10,Math.min(Hh-135,fy+Math.random()*40)),sp=(70+Math.random()*60)*(W<500?.8:1);
  const list=[];
@@ -706,7 +708,7 @@ function ants(){
    a.el.style.transform=`translate(${a.x}px,${yy}px) scaleX(${dir})`;
    if(dir>0?a.x<W+30:a.x>-60)alive++;
    if(!lead&&a.x>-20&&a.x<W)lead=a}
-  if(lead&&!asleep){
+  if(lead&&!asleep&&!drink){
    ptr.set((lead.x+13)/innerWidth*2-1,-((lead.yy+8)/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
    if(ray.ray.intersectPlane(floor,_fp)){const p=spin.worldToLocal(_fp.clone());watching={x:p.x,z:p.z}}
    if(!seen&&!busy()&&!hungry){seen=true;mood('curious')}}
@@ -746,6 +748,9 @@ function drawFx(now,dt){
   const sc=Math.max(.6,Math.min(1.4,CH/800)),base=(t.x>=h.x?-60:-120)*Math.PI/180;
   for(let i=0;i<(reduce?2:4);i++){const a=base+(Math.random()-.5)*.4,v=(430+Math.random()*200)*sc;
    water.push({x:t.x,y:t.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:2+Math.random()*3,gy:groundY(),life:0})}}
+ if(drink&&drink.jet){const a=spt('tip'),h=spt(pts.crown?'crown':'headTop'),sc=Math.max(.6,Math.min(1.4,CH/800)),lean=Math.max(-.3,Math.min(.3,(h.x-a.x)/Math.max(60,CW*.2)));
+  for(let i=0;i<(reduce?2:9);i++){const g=-Math.PI/2+lean+(Math.random()-.5)*.6,v=(560+Math.random()*260)*sc;
+   water.push({x:a.x,y:a.y,vx:Math.cos(g)*v,vy:Math.sin(g)*v,r:1.8+Math.random()*3,gy:groundY(),life:0})}}
  cx.fillStyle='rgba(127,211,255,.85)';
  water=water.filter(w=>{w.life+=dt;w.vy+=1100*dt;w.x+=w.vx*dt;w.y+=w.vy*dt;
   if(w.vy>0&&w.y>=w.gy){if(Math.random()<.3)splash.push({x:w.x,y:w.gy,t:0,s:.8});return false}
@@ -777,7 +782,7 @@ function drawClouds(dt,t){const base=Math.max(120,Math.min(250,CW*.24));
 /* ---------- rain: Ellu holds up an umbrella ---------- */
 let stopRainSnd=()=>{};
 function startRain(){
- if(raining)return;raining=true;document.body.classList.add('raining');lightsUp();stopRainSnd=loopNoise(1400,.6,.09,1.2);
+ if(raining)return;if(drink){setTimeout(startRain,6000);return}raining=true;document.body.classList.add('raining');lightsUp();stopRainSnd=loopNoise(1400,.6,.09,1.2);
  if(asleep)wake();
  setTimeout(()=>{if(!raining)return;if(!spraying){play('gasp');doMove('surprise',800)}
   setTimeout(()=>{if(!raining)return;umbrella=true;if(!spraying)play('giggle');arm()},800)},1400);
@@ -787,6 +792,62 @@ function stopRain(){
  setTimeout(()=>{umbrella=false;if(!asleep&&!spraying){play('giggle');doMove('nod',1300);fxAt('heart','headTop');later('nostalgia',1800)}arm()},2200);
  setTimeout(startRain,60000+Math.random()*60000)}
 setTimeout(startRain,35000+Math.random()*25000);
+
+/* ---------- a drink: a bucket drops in, Ellu sucks up water, drinks, fills the trunk again and sprays ---------- */
+const bucket=new THREE.Group();bucket.visible=false;scene.add(bucket);
+const BK={x:-.1,z:.55,h:.215,r:.135,full:.2,low:.172};                 // place, size and water level (Ellu is about .92 tall)
+{const tin=new THREE.MeshStandardMaterial({color:0xe5383b,roughness:.4,side:THREE.DoubleSide}),grey=new THREE.MeshStandardMaterial({color:0xc9d3dc,roughness:.3,metalness:.5});
+ const add=(g,m,y,sh=true)=>{const o=new THREE.Mesh(g,m);o.position.y=y;o.castShadow=sh;o.receiveShadow=true;bucket.add(o);return o};
+ const rb=BK.r*.74,at=y=>rb+(BK.r-rb)*y/BK.h;
+ add(new THREE.CylinderGeometry(BK.r,rb,BK.h,36,1,true),tin,BK.h/2);
+ add(new THREE.CircleGeometry(rb,36).rotateX(-Math.PI/2),tin,.004);
+ for(const[y,w]of[[BK.h,.008],[BK.h*.66,.004],[.006,.006]])add(new THREE.TorusGeometry(at(y),w,8,40).rotateX(Math.PI/2),grey,y);
+ const hd=add(new THREE.TorusGeometry(BK.r*1.02,.005,8,30,Math.PI),grey,BK.h-.006);hd.rotation.x=1.95;       // handle, folded down at the front
+ const water=add(new THREE.CircleGeometry(1,36).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x1f9fe0,roughness:.25,emissive:0x0f6fb0,emissiveIntensity:.35}),BK.full,false);
+ const rings=[0,1].map(()=>{const o=new THREE.Mesh(new THREE.RingGeometry(.86,1,32).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false}));bucket.add(o);return o});
+ bucket.userData={water,rings,at};bucket.position.set(BK.x,0,BK.z)}
+// poses of head and trunk, and when each is reached (seconds); null = Ellu's normal pose
+const DP={look:{hx:.2,hy:-.15,hz:0,t0:0,t1:0,t2:0,t3:0,tw:0,tr:0,tz:0},dip:{hx:.52,hy:-.21,hz:0,t0:-.74,t1:-.32,t2:.12,t3:-.08,tw:0,tr:0,tz:0},
+ over:{hx:.1,hy:-.17,hz:0,t0:-.6,t1:-.26,t2:-.2,t3:-.18,tw:0,tr:0,tz:0},mouth:{hx:-.08,hy:0,hz:0,t0:-.3,t1:.4,t2:.9,t3:.9,tw:0,tr:0,tz:0},
+ up:{hx:-.26,hy:.05,hz:0,t0:-.65,t1:-.75,t2:-.6,t3:-.5,tw:0,tr:0,tz:0}};
+const DRINK=[[0,null],[.9,'look'],[1.5,'over'],[2.2,'dip'],[4,'dip'],[4.6,'over'],[5.3,'mouth'],[6.9,'mouth'],[7.5,'over'],[8.2,'dip'],[9.8,'dip'],[10.3,'over'],[11,'up'],[13.4,'up'],[14.2,null]],D_END=15;
+let drink=null,drinkT=null,endJet=()=>{};
+const HK=['hx','hy','hz'];
+function startDrink(){if(drink||!model)return false;stopCry();drowsy=false;arm();drink={t:0,level:BK.full,jet:false};return true}
+function stopDrink(){if(!drink)return;endJet();endJet=()=>{};drink=null;bucket.visible=false;busyUntil=0;nextDrink()}
+function nextDrink(ms=45000+Math.random()*45000){clearTimeout(drinkT);drinkT=setTimeout(()=>{
+ if(!model||!light||raining||umbrella||spraying||crying||busy()||watching||beeOn||down){nextDrink(5000);return}
+ if(asleep){wake();nextDrink(1500);return}                       // woke up thirsty
+ startDrink()},ms)}
+nextDrink(16000+Math.random()*12000);
+/* runs once a frame: moves the bucket and water, plays the sounds, and blends the pose into `b` */
+function drinking(b,dt,t){
+ const t0=drink.t,k=drink.t+=dt,hit=x=>t0<x&&k>=x;if(k>=D_END){stopDrink();arm();return}
+ busyFor(600);
+ // the bucket drops in with a bounce and hops away at the end
+ const inn=Math.min(1,k/.55),out=Math.max(0,(k-14.3)/.6),fall=inn<.6?1-(inn/.6)**2:.12*Math.sin((inn-.6)/.4*Math.PI);
+ bucket.visible=true;bucket.position.y=fall*H*(inn<.6?.9:.5);bucket.scale.setScalar(Math.max(.001,1-out*out));bucket.rotation.z=inn<1?.12*Math.sin(inn*9)*(1-inn):0;
+ if(hit(.33)){play('thud')}if(hit(.6))play('ooh');
+ for(const[a,z]of[[2.3,3.9],[8.3,9.7]])if(k>a&&k<z)drink.level=Math.max(BK.low,drink.level-dt*(BK.full-BK.low)/3);
+ const suck=k>2.2&&k<4||k>8.2&&k<9.8,U=bucket.userData,ly=drink.level+(suck?.0015*Math.sin(t*22):0);
+ U.water.position.y=ly;U.water.scale.setScalar(U.at(ly)*.985);
+ if(suck)bucket.worldToLocal(wpt('tip',_a));
+ U.rings.forEach((o,i)=>{const f=(t*1.1+i*.5)%1,R=U.at(ly)*.93;o.material.opacity=suck?.55*(1-f):0;const c=Math.hypot(_a.x,_a.z),sc=.03+.06*f,q=c>0?Math.min(1,Math.max(0,R-sc)/c):0;o.position.set(_a.x*q,ly+.002,_a.z*q);o.scale.setScalar(sc)});
+ if(hit(2.15)||hit(8.15)){play('splash');const p=scr(wpt('tip',_a));for(let i=0;i<7;i++)water.push({x:p.x,y:p.y,vx:(Math.random()-.5)*170,vy:-130-Math.random()*130,r:1.5+Math.random()*1.5,gy:p.y+6,life:0})}
+ if(hit(2.4)||hit(8.4))play('slurp');
+ if(hit(5.35)||hit(5.85)||hit(6.35))play('gulp');if(hit(6.95))play('yum');
+ if(hit(11)){play('trumpet');endJet=loopNoise(3200,1.4,.07,.12)}
+ drink.jet=k>11&&k<13.3;if(hit(13.3)){endJet();endJet=()=>{};play('giggle');fxAt('heart','headTop')}
+ // blend between the two poses around this moment
+ let i=0;while(i<DRINK.length-2&&k>=DRINK[i+1][0])i++;
+ const f=Math.max(0,Math.min(1,(k-DRINK[i][0])/(DRINK[i+1][0]-DRINK[i][0]))),e=f*f*(3-2*f),A=DP[DRINK[i][1]],B=DP[DRINK[i+1][1]];
+ for(const n of[...HK,...TRUNK]){const a=A?A[n]:b[n],z=B?B[n]:b[n];b[n]=lerp(a,z,e)}
+ if(suck){b.t2+=.02*Math.sin(t*16);b.t3+=.03*Math.sin(t*16+1)}
+ const gulp=k>5.3&&k<6.9;if(gulp){b.hx+=.03*Math.sin((k-5.35)*12.5);b.lid=.9;b.sL=b.sR=.5}
+ if(suck)b.lid=Math.max(b.lid,.2);
+ if(drink.jet){b.lid=.7;b.t2+=.1*Math.sin(t*7);b.tz+=.22*Math.sin(t*4.5);b.eF+=.25*Math.sin(t*8);b.sL=b.sR=.8}
+ drink.eyes=k<4.3||k>7.3&&k<10?[-.06,-.2]:[0,.08];
+}
 
 /* ---------- breeze: ears flutter, leaves blow past ---------- */
 function breeze(){
@@ -837,7 +898,7 @@ function buzzStart(){
 const _bc=new THREE.Vector3(),_bp=new THREE.Vector3(),_bq=new THREE.Vector3(),_bv=new THREE.Vector3(),_bt=new THREE.Vector3();
 function bez(a,b,c,d,k,out){const m=1-k;return out.set(0,0,0).addScaledVector(a,m*m*m).addScaledVector(b,3*m*m*k).addScaledVector(c,3*m*k*k).addScaledVector(d,k*k*k)}
 function beeFly(){
- if(!model||raining||asleep||watching||beeOn||umbrella||spraying){setTimeout(beeFly,8000);return}
+ if(!model||raining||asleep||watching||beeOn||umbrella||spraying||drink){setTimeout(beeFly,8000);return}
  beeOn=true;buildBee();bee.visible=true;
  const dir=Math.random()<.5?1:-1,sg=Math.random()<.5?1:-1,rx=H*.5,rz=H*.4,per=2.1,loops=2.5,tIn=1.9,tOrb=per*loops,tOut=2;
  const a0=dir>0?0:Math.PI,a1=a0+sg*Math.PI*2*loops;
@@ -873,7 +934,7 @@ const clock=new THREE.Clock();
 const KEYS=['hx','hy','hz','eF','eU','t0','t1','t2','t3','tw','tr','tz','tl','lid','bL','bR','bt','sL','sR','shut','nose','lt','ir','pu','bm'];
 const TRUNK=['t0','t1','t2','t3','tw','tr','tz'];
 const cur=Object.fromEntries(KEYS.map(k=>[k,0]));
-let camLift=0;const _cv=new THREE.Vector3();let lidOv=null,nextBlink=2,blinkT=-1,lookY=0,nextLook=3,umbAmt=0,sprAmt=0;
+let camLift=0;const _cv=new THREE.Vector3();let lidOv=null,nextBlink=2,blinkT=-1,lookY=0,nextLook=3,umbAmt=0,sprAmt=0,dkAmt=0;
 const lerp=(a,b,k)=>a+(b-a)*k;
 const _a=new THREE.Vector3(),_b=new THREE.Vector3();
 const tick=fix=>{
@@ -898,17 +959,23 @@ const tick=fix=>{
   const want=umbAmt,d=want-camLift,Zm=camera.aspect<1?.08:.25;camLift=want;
   controls.maxDistance=4*(1+want*Zm);
   if(Math.abs(d)>1e-5){_cv.subVectors(camera.position,controls.target).multiplyScalar(1+d*Zm/(1+(want-d)*Zm));
-   controls.target.y+=d*H*.16;camera.position.copy(controls.target).add(_cv);camera.position.y+=d*H*.04}}sprAmt+=((spraying?1:0)-sprAmt)*Math.min(1,dt*8);
+   controls.target.y+=d*H*.16;camera.position.copy(controls.target).add(_cv);camera.position.y+=d*H*.04}}
+ {// while the bucket is there, step back and look a little lower so it is fully in view
+  const go=drink&&drink.t<14.3?1:0,old=dkAmt;dkAmt+=(go-dkAmt)*Math.min(1,dt*3);if(Math.abs(go-dkAmt)<.001)dkAmt=go;
+  const d=dkAmt-old,Z=camera.aspect<1?.1:.24;if(dkAmt)controls.maxDistance=Math.max(controls.maxDistance,4*(1+dkAmt*Z));
+  if(d){_cv.subVectors(camera.position,controls.target).multiplyScalar((1+dkAmt*Z)/(1+old*Z));controls.target.y-=d*H*.1;camera.position.copy(controls.target).add(_cv);camera.position.y+=d*H*.22}}
+ sprAmt+=((spraying?1:0)-sprAmt)*Math.min(1,dt*8);
  const U=pts.grip?{t0:-.21,t1:-.85,t2:-.95,t3:-.95,tw:-.35,tr:.35,tz:-.55}   // a J: the opening faces straight up around the stick
   :{t0:-.55,t1:-.8,t2:-.7,t3:-.5,tw:.1,tr:0,tz:0},P={t0:-.2,t1:-.35+.06*Math.sin(t*7),t2:-.3,t3:-.2+.08*Math.sin(t*9),tw:.08*Math.sin(t*3),tr:0,tz:0};
  for(const k of TRUNK){b[k]=lerp(b[k],U[k],umbAmt);b[k]=lerp(b[k],P[k],sprAmt);if(umbAmt>.05||sprAmt>.05)m[k]=0}
  if(sprAmt>.05){b.lid=Math.max(b.lid,.55*sprAmt);b.hx-=.1*sprAmt;b.eF+=.2*Math.sin(t*8)*sprAmt}
+ if(drink){m={};drinking(b,dt,t)}
  // blinking while awake
  if(!asleep&&t>nextBlink){blinkT=t;nextBlink=t+2+Math.random()*3.5}
  const bk=blinkT>=0&&t-blinkT<.18?Math.sin((t-blinkT)/.18*Math.PI):0;
  const tgt={};for(const k of KEYS)tgt[k]=b[k]+(k==='lid'?0:(m[k]||0));
  tgt.lid=Math.max(b.lid,m.lid||0,bk);if(lidOv!=null)tgt.lid=lidOv;
- const fast=act||spraying||breezy?20:6;
+ const fast=act||spraying||breezy?20:drink?14:6;
  for(const k of KEYS){const rr=k==='lid'?30:k==='hy'&&watching?10:fast;cur[k]+=(tgt[k]-cur[k])*Math.min(1,dt*rr)}
  if(model){
   rot('head',cur.hx,cur.hy,cur.hz);
@@ -976,9 +1043,9 @@ onPause.push(on=>{if(on)renderer.setAnimationLoop(null);
  else{const e=clock.elapsedTime;clock.getDelta();clock.elapsedTime=e;renderer.setAnimationLoop(frameLoop)}});   // skip the time that was lost
 if(document.hidden)setPaused(true);
 // test tools, only when run on your own computer
-if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.ellu={keepSmooth,T:{camera,controls,scene,renderer},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,mood,sounds:()=>Object.fromEntries([...new Set([...Object.keys(S),...Object.keys(MORE)])].map(n=>[n,pool(n).length])),measure,play,step(n=60){for(let i=0;i<n;i++)tick(.033)},umbrellaNow(on=true){raining=umbrella=on},get rain(){return{drops,env:canopyRect&&canopyRect.env}},bee:beeFly,startRain,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
+if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.ellu={keepSmooth,DP,BK,bucket,startDrink,stopDrink,drinkAt(k){if(!drink)startDrink();while(drink&&drink.t<k)tick(.033);return drink&&drink.t},fk(P,k='tip'){rot('head',P.hx,P.hy,P.hz);rot('trunk.0',P.t0,0,0);rot('trunk.1',P.t1,P.tw,P.tr);rot('trunk.2',P.t2,P.tw*.6,P.tr);rot('trunk.3',P.t3,0,P.tz);spin.rotation.set(0,0,0);pivot.scale.set(1,1,1);pivot.position.set(0,0,0);scene.updateMatrixWorld();return wpt(k).toArray()},T:{camera,controls,scene,renderer},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,mood,sounds:()=>Object.fromEntries([...new Set([...Object.keys(S),...Object.keys(MORE)])].map(n=>[n,pool(n).length])),measure,play,step(n=60){for(let i=0;i<n;i++)tick(.033)},umbrellaNow(on=true){raining=umbrella=on},get rain(){return{drops,env:canopyRect&&canopyRect.env}},bee:beeFly,startRain,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
  hungerNow(){clearTimeout(hungerT);hungry=true;hungerAge=0;thought.classList.remove('off');play('rumble');doMove('rumble',1000)},feed,
- pause:setPaused,get state(){return{paused,now:performance.now(),audio:ac&&ac.state,timers:timers.size,mood:act&&moods[act.name]?act.name:null,asleep,drowsy,hungry,crying,raining,umbrella,breezy,spraying,watching:!!watching,bones:Object.keys(bones).length,lids:lidRig.length}}};
+ pause:setPaused,get state(){return{drink:drink&&{t:drink.t,level:drink.level,jet:drink.jet},paused,now:performance.now(),audio:ac&&ac.state,timers:timers.size,mood:act&&moods[act.name]?act.name:null,asleep,drowsy,hungry,crying,raining,umbrella,breezy,spraying,watching:!!watching,bones:Object.keys(bones).length,lids:lidRig.length}}};
 arm();startHunger();
 }
 </script>
