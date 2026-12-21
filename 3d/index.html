@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- only these places may supply code, fonts or data; everything else is refused -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://unpkg.com/three@0.170.0/; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' blob:; media-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://unpkg.com/three@0.170.0/; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' blob:; media-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffe000">
@@ -47,7 +47,8 @@
 "https://unpkg.com/three@0.170.0/examples/jsm/controls/OrbitControls.js": "sha384-aJoe4qqS/DgF2jh9njAuvA6QIveJYoCuYOfYjdFY8P3eawzmc9bEQ40jq2TvOyuP",
 "https://unpkg.com/three@0.170.0/examples/jsm/environments/RoomEnvironment.js": "sha384-9ItPPH2vgKbkvgrqTKq7ptGYe+WuAnqlZtlqleJW4/CJjnM5R7C+efD6iS7ADPJ9",
 "https://unpkg.com/three@0.170.0/examples/jsm/loaders/GLTFLoader.js": "sha384-Lq1Wl94so5JCKGDvezrdVMJhdeKQkwb8iwRo59QrPPd61CnrCJZLxYmFlQ8ZuOKR",
-"https://unpkg.com/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js": "sha384-wOjwauvHlJO7K6APr7FmMGH2nupQa3Ndzas9bJZhsAMOK055efJud8ns4aYmASKv"
+"https://unpkg.com/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js": "sha384-wOjwauvHlJO7K6APr7FmMGH2nupQa3Ndzas9bJZhsAMOK055efJud8ns4aYmASKv",
+"https://unpkg.com/three@0.170.0/examples/jsm/libs/meshopt_decoder.module.js": "sha384-zhZjnxc+3j2IeX2itXt+5CnnC0YleVRvu5EOaj733tRp38E9hBPnZjweEWX2kN7y"
 }
 }
 </script>
@@ -56,6 +57,7 @@
 <link rel="modulepreload" href="https://unpkg.com/three@0.170.0/examples/jsm/environments/RoomEnvironment.js" integrity="sha384-9ItPPH2vgKbkvgrqTKq7ptGYe+WuAnqlZtlqleJW4/CJjnM5R7C+efD6iS7ADPJ9" crossorigin>
 <link rel="modulepreload" href="https://unpkg.com/three@0.170.0/examples/jsm/loaders/GLTFLoader.js" integrity="sha384-Lq1Wl94so5JCKGDvezrdVMJhdeKQkwb8iwRo59QrPPd61CnrCJZLxYmFlQ8ZuOKR" crossorigin>
 <link rel="modulepreload" href="https://unpkg.com/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js" integrity="sha384-wOjwauvHlJO7K6APr7FmMGH2nupQa3Ndzas9bJZhsAMOK055efJud8ns4aYmASKv" crossorigin>
+<link rel="modulepreload" href="https://unpkg.com/three@0.170.0/examples/jsm/libs/meshopt_decoder.module.js" integrity="sha384-zhZjnxc+3j2IeX2itXt+5CnnC0YleVRvu5EOaj733tRp38E9hBPnZjweEWX2kN7y" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
@@ -146,6 +148,7 @@ h1{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 34px)
 <script type="module">
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';   // the model is packed with meshopt
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 {
@@ -361,7 +364,8 @@ addEventListener('resize',size);
 /* ---------- skeleton control ----------
    Bones: head, ear.L/R, trunk.0-3, tail.0-1, plus an eyelid shape "blink".
    Each bone is turned about the model's own axes (X sideways, Y up, Z forward). */
-const BN=['head','ear.L','ear.R','trunk.0','trunk.1','trunk.2','trunk.3','tail.0','tail.1'];
+const LEGN=['FL','FR','BL','BR'];
+const BN=['head','ear.L','ear.R','trunk.0','trunk.1','trunk.2','trunk.3','tail.0','tail.1',...LEGN.flatMap(l=>['leg.'+l+'.0','leg.'+l+'.1'])];
 const bones={};let lidMeshes=[];
 const AX=[new THREE.Vector3(1,0,0),new THREE.Vector3(0,1,0),new THREE.Vector3(0,0,1)];
 const _q=new THREE.Quaternion(),_q2=new THREE.Quaternion();
@@ -429,10 +433,12 @@ function buildLids(){
   o.material=m;o.renderOrder=2;o.visible=false;lidRig.push(o);
   if(data&&data.eye)buildIris(o,data.eye)});
 }
-/* moving eyes: the painted irises were painted out to eye-white in Blender. A second copy of the
-   Lids mesh draws iris, pupil and shine in eye units, slid by `gaze` towards what Ellu looks at.
+/* moving eyes: the painted irises were painted out in Blender. A second copy of the Lids mesh draws
+   eye-white, iris, pupil and shine in eye units inside a clean outline (EYE_R), the iris slid by `gaze`
+   towards what Ellu looks at.
    u points away from the face centre on each eye, so world-x offsets flip sign per eye. */
 const gazeU={value:new THREE.Vector2()};
+const EYE_R=.85;   // eye outline in eye units; blender/recolour.py paints the skin to match (EYE_IN/EYE_OUT)
 function buildIris(o,E){
  const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.25,transparent:true,depthWrite:false,
   polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
@@ -442,11 +448,12 @@ function buildIris(o,E){
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vLid;varying float vSide;varying vec2 vSkin;uniform vec2 gaze,iris;uniform sampler2D skinMap;')
    .replace('#include <color_fragment>',`#include <color_fragment>
     vec2 p=vec2(vLid.x,1.-vLid.y);               // glTF flips V
-    float R=${E.iris[2].toFixed(3)}*iris.x;
+    float R=${E.iris[2].toFixed(3)}*iris.x;const float EYE_R=${EYE_R.toFixed(3)};
     vec2 c=vec2(${E.iris[0].toFixed(3)}+gaze.x*vSide,${E.iris[1].toFixed(3)}+gaze.y);
     float d=length(p-c)/R, er=length(p);
     float aa=fwidth(d)*1.5;
-    float clip=1.-smoothstep(.84,.92,er);        // stay inside the eye opening, under the painted outline
+    float ea=max(fwidth(er)*1.5,.004);
+    float clip=1.-smoothstep(EYE_R-ea,EYE_R+ea,er); // a clean eye outline: inside it iris and white, outside the skin
     vec3 ic=vec3(${E.irisCol.map(x=>x.toFixed(4)).join(',')});
     vec3 col=mix(ic*2.2,ic*.9,smoothstep(.2,.8,d));
     col=mix(col,ic*.35,smoothstep(.8,1.,d));
@@ -454,14 +461,8 @@ function buildIris(o,E){
     vec2 h1=c+vec2(-.3*vSide,.32)*R, h2=c+vec2(.22*vSide,-.3)*R;
     col=mix(col,vec3(1.),1.-smoothstep(.17-aa,.17+aa,length(p-h1)/R));
     col=mix(col,vec3(1.),1.-smoothstep(.08-aa,.08+aa,length(p-h2)/R));
-    diffuseColor.rgb=col;
-    // read the painted skin under this pixel: draw only on eye-white, so the edge follows the drawn outline
-    vec3 sk=pow(texture2D(skinMap,vSkin).rgb,vec3(1./2.2));
-    float mn=min(sk.r,min(sk.g,sk.b)),sat=max(sk.r,max(sk.g,sk.b))-mn;
-    // where the skin picture is cut (its spots jump), trust the eye shape instead of the picture
-    float cut=smoothstep(3.,5.,length(fwidth(vSkin))/max(length(fwidth(vLid)),1e-6));
-    clip*=mix(smoothstep(.6,.7,mn)*(1.-smoothstep(.12,.2,sat)),1.-smoothstep(.84,.9,er),cut);
-    diffuseColor.a=clip*(1.-smoothstep(1.-aa,1.+aa,d));
+    diffuseColor.rgb=mix(col,vec3(.93,.925,.93),smoothstep(1.-aa,1.+aa,d));   // eye-white round the iris
+    diffuseColor.a=clip;
     if(diffuseColor.a<.01)discard;`);};
  const G=o.geometry;
  if(!G.getAttribute('uv1'))return;              // older model without the skin map spots: keep the painted eyes
@@ -489,6 +490,8 @@ function updateGaze(dt,t){
  gazeU.value.copy(gazeCur);
 }
 function lids(v){lidU.value=v;for(const o of lidRig)o.visible=v>.02}
+// the opening at the end of the trunk (water and bubbles come out of it); older models only know the tip
+const HOLE=()=>pts.grip?'grip':'tip';
 function wpt(k,out=new THREE.Vector3()){const P=pts[k];return P?out.copy(P.off).applyMatrix4(P.b.matrixWorld):out.set(0,H*.6,0)}
 function scr(v){const p=v.clone().project(camera);return{x:(p.x+1)/2*innerWidth,y:(1-p.y)/2*innerHeight}}
 const spt=k=>scr(wpt(k));
@@ -512,7 +515,7 @@ const _u=new THREE.Vector3(),_Y=new THREE.Vector3(0,1,0),_Z=new THREE.Vector3(0,
  const top=new THREE.Group();top.add(canopy,knob);   // canopy + knob ride up a stretchy stick (short trunks)
  umb.add(top,shaft,hook);umb.userData={R,top,shaft,hook}}
 
-new GLTFLoader().load('ellu.glb',g=>{
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('ellu.glb',g=>{
  model=g.scene;
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;const m=o.material;if(m){m.metalness=0;m.metalnessMap=null;m.needsUpdate=true}}});
  model.updateMatrixWorld(true);
@@ -536,6 +539,7 @@ function zoneOf(p,obj,hit){
   for(const v of [hit.face.a,hit.face.b,hit.face.c])for(let k=0;k<4;k++){const w=sw.getComponent(v,k);if(w>0){const n=obj.skeleton.bones[si.getComponent(v,k)].name;acc[n]=(acc[n]||0)+w}}
   const top=Object.entries(acc).sort((a,b)=>b[1]-a[1])[0];
   if(top){const n=top[0];
+   if(/^leg/.test(n)){lastLeg=n.match(/^leg\.?([FB][LR])/)[1];return 'feet'}
    if(/^trunk/.test(n))return 'trunk';if(/^ear/.test(n))return 'ear';if(/^tail/.test(n))return 'tail';if(/^head/.test(n))return 'head';
    const y=(p.y-box.min.y)/(box.max.y-box.min.y);return y<.22?'feet':'belly'}
  }
@@ -554,7 +558,12 @@ const S1=k=>Math.sin(k*Math.PI);               // 0 -> 1 -> 0
 const hold=(k,a=.2,b=.75)=>k<a?ease(k/a):k>b?1-ease((k-b)/(1-b)):1;
 // body offsets (x,y,sy,rx,ry,rz) and pose offsets
 // (hx,hy,hz head; eF ear flap forward; eU ear lift; t0..t3 trunk curl, minus = up; tw trunk sideways; tl tail; lid 0..1)
+let lastLeg='FL';
 const moves={
+ stomp:k=>{const L='l'+lastLeg,o={hx:-.1*S1(k),eU:.3*S1(k),eF:.3*S1(k),lid:k<.5?.8:0,t1:-.3*S1(k),t2:-.25*S1(k),rz:(lastLeg[1]==='L'?-.03:.03)*S1(k)};
+  o[L]=k<.7?Math.min(1,k/.15)*(1+.25*Math.sin(k*40)):Math.max(0,1-(k-.7)/.12);return o},
+ march:k=>{const s=Math.sin(k*Math.PI*8),h=hold(k,.08,.9);return{lFL:Math.max(0,s)*h,lBR:Math.max(0,s)*h,lFR:Math.max(0,-s)*h,lBL:Math.max(0,-s)*h,
+  y:.012*H*Math.abs(s)*h,rz:.035*s*h,hz:-.08*s*h,hx:-.08*h,eF:.3*Math.abs(s)*h,tl:.8*s*h,lid:.55*h,sL:.8*h,sR:.8*h,t1:-.3*h,t2:-.3*h,t3:-.25*h+.15*s*h}},
  nod:k=>({hx:.2*Math.sin(k*Math.PI*4)*(1-k),hz:.06*S1(k),lid:.6*hold(k,.1,.8),eF:.3*Math.sin(k*Math.PI*8)*(1-k),t3:-.35*S1(k),t2:-.2*S1(k)}),
  trumpet:k=>{const h=hold(k);return{hx:-.2*h,eU:.3*h,eF:.25*h,t0:-.25*h,t1:-.45*h,t2:-.45*h,t3:-.35*h+.07*Math.sin(k*90)*h,sy:1+.03*h}},
  wiggle:k=>({eF:.6*Math.sin(k*Math.PI*6)*(1-.5*k),eU:.2*S1(k),hz:.1*Math.sin(k*Math.PI*3),lid:.25*S1(k)}),
@@ -644,7 +653,7 @@ const R={
  trunk:{s:'trumpet',m:'trumpet',ms:1700,fx:'note',d:4},
  ear:{s:'ooh',m:'wiggle',ms:1100,d:1},
  belly:{s:'laugh',m:'laugh',ms:1500,d:6},
- feet:{s:'ouch',m:'hop',ms:800,fx:'star',d:-8},
+ feet:{s:'ouch',m:'stomp',ms:1100,fx:'star',d:-8},
  tail:{s:'hmph',m:'turn',ms:1400,d:-5},
 };
 let same={z:'',n:0,t:0};
@@ -708,9 +717,9 @@ function startHunger(){clearTimeout(hungerT);hungerT=setTimeout(()=>{if(asleep||
 function feed(){if(!hungry||onStage())return;A();if(asleep)wake();hungry=false;clearInterval(hungerI);stopCry();
  const m=spt('mouth'),b=banana.getBoundingClientRect();
  banana.style.transform=`translate(${m.x-(b.left+b.width/2)}px,${m.y-(b.top+b.height/2)}px) scale(.3) rotate(40deg)`;banana.classList.add('fly');
- play('gulp');busyFor(3600);
+ play('gulp');busyFor(5200);
  setTimeout(()=>{thought.classList.add('off');play('chew');doMove('chew',2000)},650);
- setTimeout(()=>{play('yum');doMove('nod',1300);fxAt('heart','headTop');score=clamp(score+20)},2700);
+ setTimeout(()=>{play('yum');doMove('march',2400);fxAt('heart','headTop');score=clamp(score+20)},2700);
  setTimeout(()=>{banana.classList.remove('fly');banana.style.transform=''},3200);
  arm();startHunger()}
 thought.addEventListener('click',feed);
@@ -746,20 +755,25 @@ function ants(){
   else{list.forEach(a=>a.el.remove());watching=null;arm();nextAnts()}
  })(last);
 }
-function nextAnts(){setTimeout(ants,8000+Math.random()*12000)}
-setTimeout(ants,5000);
+let antsT=0;function nextAnts(ms=8000+Math.random()*12000){clearTimeout(antsT);antsT=setTimeout(ants,ms)}
+nextAnts(5000);
 
 /* ---------- effects canvas: rain, splashes, water spray, leaves, tears ---------- */
-const cv=$('fxc'),cx=cv.getContext('2d');let CW=0,CH=0;
-function sizeFx(){const d=Math.min(2,devicePixelRatio||1);CW=innerWidth;CH=innerHeight;cv.width=CW*d;cv.height=CH*d;cx.setTransform(d,0,0,d,0,0)}
+const cv=$('fxc'),cx=cv.getContext('2d');let CW=0,CH=0,fxClean=false;
+function sizeFx(){const d=Math.min(2,devicePixelRatio||1);CW=innerWidth;CH=innerHeight;cv.width=CW*d;cv.height=CH*d;cx.setTransform(d,0,0,d,0,0);fxClean=false}
 sizeFx();
 let drops=[],splash=[],water=[],leaves=[],tears=[],leafQ=0,leafNext=0,rainAmt=0,wind=0,tearNext=0;
 function groundY(){const g0=floorY()-20;return g0+Math.random()*Math.max(10,Math.min(CH-130,g0+70)-g0)}
 let canopyRect=null;
 function drawFx(now,dt){
+ // nothing on the layer and nothing coming: clear it once, hide it, then skip it every frame (saves work on phones)
+ if(!raining&&rainAmt<.002&&!drops.length&&!splash.length&&!water.length&&!tears.length&&!leaves.length&&!leafQ&&!spraying&&!(drink&&drink.jet)
+   &&!crying&&!(act&&act.name==='panic')&&!bubbles.length&&!bits.length){
+  if(!fxClean){cx.clearRect(0,0,CW,CH);cv.style.visibility='hidden';fxClean=true;rainAmt=0}return}
+ if(fxClean){fxClean=false;cv.style.visibility=''}
  cx.clearRect(0,0,CW,CH);
- rainAmt+=((raining?1:0)-rainAmt)*Math.min(1,dt*.8);
- const n=rainAmt*CW*dt*(reduce?.3:.9);for(let i=0;i<n;i++)drops.push({x:Math.random()*(CW+200)-100,y:-20,vy:650+Math.random()*350,len:10+Math.random()*10,gy:groundY()});
+ rainAmt+=((raining?1:0)-rainAmt)*Math.min(1,dt*.8);if(!raining&&rainAmt<.002)rainAmt=0;                // the rain really ends
+ const nf=rainAmt*CW*dt*(reduce?.3:.9),n=Math.floor(nf)+(Math.random()<nf%1?1:0);for(let i=0;i<n;i++)drops.push({x:Math.random()*(CW+200)-100,y:-20,vy:650+Math.random()*350,len:10+Math.random()*10,gy:groundY()});
  const R=umb.visible&&umbAmt>.8?canopyRect:null;
  cx.strokeStyle='rgba(205,228,255,.8)';cx.lineWidth=1.5;cx.beginPath();
  drops=drops.filter(d=>{const vx=wind*260;
@@ -772,12 +786,12 @@ function drawFx(now,dt){
  cx.strokeStyle='rgba(205,228,255,.85)';cx.lineWidth=1.2;
  splash=splash.filter(p=>{p.t+=dt;if(p.t>.3)return false;const k=p.t/.3;cx.globalAlpha=1-k;cx.beginPath();cx.ellipse(p.x,p.y,(3+k*9)*p.s,(1+k*3)*p.s,0,Math.PI,2*Math.PI);cx.stroke();return true});
  cx.globalAlpha=1;
- if(spraying&&model){const t=spt('tip'),h=spt('mouth');
+ if(spraying&&model){const t=spt(HOLE()),h=spt('mouth');
   // spray up and away to the side the trunk is on, like a fountain
   const sc=Math.max(.6,Math.min(1.4,CH/800)),base=(t.x>=h.x?-60:-120)*Math.PI/180;
   for(let i=0;i<(reduce?2:4);i++){const a=base+(Math.random()-.5)*.4,v=(430+Math.random()*200)*sc;
    water.push({x:t.x,y:t.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:2+Math.random()*3,gy:groundY(),life:0})}}
- if(drink&&drink.jet){const a=spt('tip'),h=spt(pts.crown?'crown':'headTop'),sc=Math.max(.6,Math.min(1.4,CH/800)),lean=Math.max(-.3,Math.min(.3,(h.x-a.x)/Math.max(60,CW*.2)));
+ if(drink&&drink.jet){const a=spt(HOLE()),h=spt(pts.crown?'crown':'headTop'),sc=Math.max(.6,Math.min(1.4,CH/800)),lean=Math.max(-.3,Math.min(.3,(h.x-a.x)/Math.max(60,CW*.2)));
   for(let i=0;i<(reduce?2:9);i++){const g=-Math.PI/2+lean+(Math.random()-.5)*.6,v=(560+Math.random()*260)*sc;
    water.push({x:a.x,y:a.y,vx:Math.cos(g)*v,vy:Math.sin(g)*v,r:1.8+Math.random()*3,gy:groundY(),life:0})}}
  cx.fillStyle='rgba(127,211,255,.85)';
@@ -810,13 +824,14 @@ function drawClouds(dt,t){const base=Math.max(120,Math.min(250,CW*.24));
 
 /* ---------- rain: Ellu holds up an umbrella ---------- */
 let stopRainSnd=()=>{};
-let stormy=false;
+let stormy=false,stormT=0,rainEndT=0;
+const nextStorm=ms=>{clearTimeout(stormT);stormT=setTimeout(storm,ms)};          // only ever one storm booked
 /* thunder comes first: the sky darkens, lightning flashes twice, Ellu is frightened, then it rains */
 const BOLT='<svg viewBox="0 0 100 190"><path d="M58 0 L26 78 L50 74 L30 128 L52 122 L38 188 L82 96 L58 102 L80 48 L56 54 L74 0Z" fill="#fffbe0" stroke="#ffe45c" stroke-width="3" stroke-linejoin="round"/></svg>';
 function lightning(x){const f=$('flash');f.classList.remove('on');void f.offsetWidth;f.classList.add('on');
  const b=document.createElement('div');b.className='bolt';b.style.left=x*100+'%';b.innerHTML=BOLT;sky.appendChild(b);setTimeout(()=>b.remove(),900)}
 function storm(){
- if(raining||stormy)return;if(!model||onStage()){setTimeout(storm,6000);return}
+ if(raining||stormy)return;if(!model||onStage()){nextStorm(6000);return}
  stormy=true;document.body.classList.add('storm');lightsUp();if(asleep)wake();stopCry();
  const left=Math.random()<.5;
  setTimeout(()=>lightning(left?.06:.7),900);
@@ -829,12 +844,12 @@ function startRain(){
  if(asleep)wake();
  setTimeout(()=>{if(!raining)return;if(!spraying){play('gasp');doMove('surprise',800)}
   setTimeout(()=>{if(!raining)return;umbrella=true;if(!spraying)play('giggle');arm()},800)},1400);
- setTimeout(stopRain,14000+Math.random()*6000)}
+ clearTimeout(rainEndT);rainEndT=setTimeout(stopRain,14000+Math.random()*6000)}
 function stopRain(){
- raining=false;document.body.classList.remove('raining');lightsUp();stopRainSnd();
+ if(!raining)return;clearTimeout(rainEndT);raining=false;document.body.classList.remove('raining');lightsUp();stopRainSnd();
  setTimeout(()=>{umbrella=false;if(!asleep&&!spraying){play('giggle');doMove('nod',1300);fxAt('heart','headTop');later('nostalgia',1800)}arm()},2200);
- setTimeout(storm,60000+Math.random()*60000)}
-setTimeout(storm,35000+Math.random()*25000);
+ nextStorm(60000+Math.random()*60000)}
+nextStorm(35000+Math.random()*25000);
 
 /* ---------- a drink: a bucket drops in, Ellu sucks up water, drinks, fills the trunk again and sprays ---------- */
 const bucket=new THREE.Group();bucket.visible=false;scene.add(bucket);
@@ -876,11 +891,12 @@ function drinking(b,dt,t){
  U.water.position.y=ly;U.water.scale.setScalar(U.at(ly)*.985);
  if(suck)bucket.worldToLocal(wpt('tip',_a));
  U.rings.forEach((o,i)=>{const f=(t*1.1+i*.5)%1,R=U.at(ly)*.93;o.material.opacity=suck?.55*(1-f):0;const c=Math.hypot(_a.x,_a.z),sc=.03+.06*f,q=c>0?Math.min(1,Math.max(0,R-sc)/c):0;o.position.set(_a.x*q,ly+.002,_a.z*q);o.scale.setScalar(sc)});
- if(hit(2.15)||hit(8.15)){play('splash');const p=scr(wpt('tip',_a));for(let i=0;i<7;i++)water.push({x:p.x,y:p.y,vx:(Math.random()-.5)*170,vy:-130-Math.random()*130,r:1.5+Math.random()*1.5,gy:p.y+6,life:0})}
+ if(hit(2.15)||hit(8.15)){play('splash');const p=scr(wpt(HOLE(),_a));for(let i=0;i<7;i++)water.push({x:p.x,y:p.y,vx:(Math.random()-.5)*170,vy:-130-Math.random()*130,r:1.5+Math.random()*1.5,gy:p.y+6,life:0})}
  if(hit(2.4)||hit(8.4))play('slurp');
  if(hit(5.35)||hit(5.85)||hit(6.35))play('gulp');if(hit(6.95))play('yum');
  if(hit(11)){play('trumpet');endJet=loopNoise(3200,1.4,.07,.12)}
  drink.jet=k>11&&k<13.3;if(hit(13.3)){endJet();endJet=()=>{};play('giggle');fxAt('heart','headTop')}
+ if(hit(14.25))setTimeout(()=>{if(!busy()&&!asleep&&!onStage()){play('laugh');doMove('march',2400);busyFor(2400)}},150);
  // blend between the two poses around this moment
  let i=0;while(i<DRINK.length-2&&k>=DRINK[i+1][0])i++;
  const f=Math.max(0,Math.min(1,(k-DRINK[i][0])/(DRINK[i+1][0]-DRINK[i][0]))),e=f*f*(3-2*f),A=DP[DRINK[i][1]],B=DP[DRINK[i+1][1]];
@@ -930,7 +946,7 @@ function popBubble(u,tapped){bubbles.splice(bubbles.indexOf(u),1);
  if(!tapped)return;
  play('pop');arm();score=clamp(score+1);const n=performance.now();popped=n-popT<4000?popped+1:1;popT=n;
  if(asleep||busy()||spraying||crying||onStage())return;
- if(popped%5===0){play('laugh');doMove('laugh',1500);fxAt('heart','headTop');busyFor(1500)}
+ if(popped%5===0){play('laugh');doMove('march',2400);fxAt('heart','headTop');busyFor(2400)}
  else if(Math.random()<.3){play('giggle');doMove('nod',900);busyFor(700)}}
 function bubbleAt(x,y){let best=null,d0=1e9;for(const u of bubbles){const d=Math.hypot(u.x-x,u.y-y);if(d<Math.max(26,u.r+9)&&d-u.r<d0){best=u;d0=d-u.r}}return best}
 // a tap on a bubble belongs to the bubble: Ellu is not poked and the view does not turn
@@ -939,8 +955,10 @@ addEventListener('pointerdown',e=>{if(e.target!==canvas||!bubbles.length)return;
 canvas.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')canvas.style.cursor=bubbles.length&&bubbleAt(e.clientX,e.clientY)?'pointer':''});
 function drawBubbles(dt,t){
  for(const u of[...bubbles]){
-  if(u.held){u.grow=Math.min(1,u.grow+dt/.36);const a=spt(pts.grip?'grip':'tip'),o=pts.gripOut?spt('gripOut'):{x:a.x,y:a.y-10};let dx=o.x-a.x,dy=o.y-a.y;const L=Math.hypot(dx,dy)||1;dx/=L;dy/=L;
-   u.x=a.x+dx*u.r*u.grow;u.y=a.y+dy*u.r*u.grow;
+  if(u.held){u.grow=Math.min(1,u.grow+dt/.36);const a=spt(HOLE()),o=pts.gripOut?spt('gripOut'):{x:a.x,y:a.y-10};let dx=o.x-a.x,dy=o.y-a.y;const L=Math.hypot(dx,dy)||1;dx/=L;dy/=L;
+   // when the opening faces the viewer the bubble swells over it instead of sliding off to one side
+   const f=pts.gripOut?Math.max(.2,Math.min(1,L/(.1*innerHeight/(2*Math.tan(camera.fov*Math.PI/360)*camera.position.distanceTo(wpt(HOLE(),_b)))))):1;
+   u.x=a.x+dx*u.r*u.grow*f;u.y=a.y+dy*u.r*u.grow*f;
    if(u.grow>=1){u.held=false;u.vx=dx*60+u.dr*1.7;u.vy=dy*60-40}}
   else{u.life+=dt;u.vx+=((u.dr*Math.max(.15,1-u.life/6)+Math.sin(t*.9+u.ph)*16+wind*190)-u.vx)*Math.min(1,dt*.9);u.vy+=(-(34+900/u.r)-u.vy)*Math.min(1,dt*.9);u.x+=u.vx*dt;u.y+=u.vy*dt;
    if(u.x<-60||u.x>CW+60||u.y<-60){bubbles.splice(bubbles.indexOf(u),1);continue}
@@ -956,8 +974,9 @@ function drawBubbles(dt,t){
 function breeze(){
  breezy=true;wind=.8;leafQ+=7+Math.floor(Math.random()*6);gust(4.5);if(asleep)drowsy=false;
  setTimeout(()=>{breezy=false;wind=0},4500);
- setTimeout(breeze,20000+Math.random()*25000)}
-setTimeout(breeze,15000+Math.random()*10000);
+ nextBreeze(20000+Math.random()*25000)}
+let breezeT=0;function nextBreeze(ms){clearTimeout(breezeT);breezeT=setTimeout(breeze,ms)}
+nextBreeze(15000+Math.random()*10000);
 
 /* ---------- honeybee: flies in, circles Ellu's head, flies off (with a buzz) ---------- */
 let beeOn=false;
@@ -1001,7 +1020,7 @@ function buzzStart(){
 const _bc=new THREE.Vector3(),_bp=new THREE.Vector3(),_bq=new THREE.Vector3(),_bv=new THREE.Vector3(),_bt=new THREE.Vector3();
 function bez(a,b,c,d,k,out){const m=1-k;return out.set(0,0,0).addScaledVector(a,m*m*m).addScaledVector(b,3*m*m*k).addScaledVector(c,3*m*k*k).addScaledVector(d,k*k*k)}
 function beeFly(){
- if(!model||raining||asleep||watching||beeOn||umbrella||spraying||onStage()){setTimeout(beeFly,8000);return}
+ if(!model||raining||asleep||watching||beeOn||umbrella||spraying||onStage()){nextBee(8000);return}
  beeOn=true;buildBee();bee.visible=true;
  const dir=Math.random()<.5?1:-1,sg=Math.random()<.5?1:-1,rx=H*.5,rz=H*.4,per=2.1,loops=2.5,tIn=1.9,tOrb=per*loops,tOut=2;
  const a0=dir>0?0:Math.PI,a1=a0+sg*Math.PI*2*loops;
@@ -1020,7 +1039,7 @@ function beeFly(){
   else if(t<tIn+tOrb+tOut){const k=(t-tIn-tOrb)/tOut,e=k*k;const P1=ring(a1,new THREE.Vector3()),T1=tang(a1,new THREE.Vector3());
    const E=_bt.copy(_bc).add(E0);bez(P1,P1.clone().addScaledVector(T1,rx*1.1),_bq.copy(P1).lerp(E,.6).add(new THREE.Vector3(0,H*.2,0)),E,e,_bp)}
   else{bee.visible=false;beeOn=false;watching=null;if(buzz)buzz.stop();
-   if(!asleep&&!busy()){play('giggle');doMove('nod',1300)}arm();setTimeout(beeFly,40000+Math.random()*35000);return}
+   if(!asleep&&!busy()){play('giggle');doMove('nod',1300)}arm();nextBee(40000+Math.random()*35000);return}
   _bp.x+=Math.sin(t*7.1)*H*.012;_bp.y+=Math.sin(t*9.3+1)*H*.014;_bp.z+=Math.sin(t*6.3+2)*H*.012;   // a bee never flies straight
   if(prev){_bv.subVectors(_bp,prev);if(_bv.lengthSq()>1e-10){_bt.copy(_bp).add(_bv);bee.lookAt(_bt)}}
   prev=(prev||new THREE.Vector3()).copy(bee.position);bee.position.copy(_bp);
@@ -1030,13 +1049,15 @@ function beeFly(){
    buzz.set(.11*Math.min(1.4,2.2/Math.max(.4,d)),Math.max(-1,Math.min(1,sp.x/innerWidth*2-1)),Math.max(.85,Math.min(1.18,1+vr*.06)))}
   requestAnimationFrame(step)})();
 }
-setTimeout(beeFly,25000+Math.random()*15000);
+let beeT=0;function nextBee(ms){clearTimeout(beeT);beeT=setTimeout(beeFly,ms)}
+nextBee(25000+Math.random()*15000);
 
 /* ---------- loop ---------- */
 const clock=new THREE.Clock();
-const KEYS=['hx','hy','hz','eF','eU','t0','t1','t2','t3','tw','tr','tz','tl','lid','bL','bR','bt','sL','sR','shut','nose','lt','ir','pu','bm'];
+const KEYS=['lFL','lFR','lBL','lBR','hx','hy','hz','eF','eU','t0','t1','t2','t3','tw','tr','tz','tl','lid','bL','bR','bt','sL','sR','shut','nose','lt','ir','pu','bm'];
 const TRUNK=['t0','t1','t2','t3','tw','tr','tz'];
 const cur=Object.fromEntries(KEYS.map(k=>[k,0]));
+let legTest=null,nextShift=6,shiftT=-9,shiftLeg='FL';
 let camLift=0;const _cv=new THREE.Vector3();let lidOv=null,nextBlink=2,blinkT=-1,lookY=0,nextLook=3,umbAmt=0,sprAmt=0,dkAmt=0;
 const lerp=(a,b,k)=>a+(b-a)*k;
 const _a=new THREE.Vector3(),_b=new THREE.Vector3();
@@ -1046,7 +1067,7 @@ const tick=fix=>{
  // resting pose for the current mood
  if(t>nextLook){lookY=asleep?0:(Math.random()-.5)*.5;nextLook=t+2.5+Math.random()*4}
  const b={hx:.03*Math.sin(t*.7),hy:lookY,hz:.035*Math.sin(t*.5),eF:.12*Math.sin(t*1.7),eU:0,
-  t0:0,t1:.06*Math.sin(t*1.1),t2:.08*Math.sin(t*1.1+.6),t3:.1*Math.sin(t*1.1+1.2),tw:.1*Math.sin(t*.8),tr:0,tz:0,tl:.35*Math.sin(t*2.3),lid:0,bL:0,bR:0,bt:0,sL:0,sR:0,shut:0,nose:0,lt:0,ir:0,pu:0,bm:0};
+  t0:0,t1:.06*Math.sin(t*1.1),t2:.08*Math.sin(t*1.1+.6),t3:.1*Math.sin(t*1.1+1.2),tw:.1*Math.sin(t*.8),tr:0,tz:0,lFL:0,lFR:0,lBL:0,lBR:0,tl:.35*Math.sin(t*2.3),lid:0,bL:0,bR:0,bt:0,sL:0,sR:0,shut:0,nose:0,lt:0,ir:0,pu:0,bm:0};
  if(score<35&&!crying){b.bt=-.6;b.sL=b.sR=-.6;b.shut=.6;b.lid=.3;b.eU=-.1;b.hx+=.06}
  if(drowsy){b.lid=.55;b.hx+=.08;b.eF*=.4;b.eU=-.06}
  if(hungry){Object.assign(b,{t0:-.15,t1:-.35+.05*Math.sin(t*3),t2:-.4,t3:-.3,tw:0,lid:.2,eU:-.08});b.hx+=.05}
@@ -1056,6 +1077,17 @@ const tick=fix=>{
  if(asleep){Object.assign(b,{hx:.22+.02*Math.sin(t*1.3),hy:0,hz:.05,eF:0,eU:-.18,t0:.08,t1:.15+.03*Math.sin(t*1.3),t2:.1,t3:.05,tw:0,tl:.06*Math.sin(t),lid:1,shut:.8,sL:.3,sR:.3})}
  // show the feeling to whoever is watching (a curious look stays on the ants or the bee)
  if(act&&moods[act.name]&&!(act.name==='curious'&&watching)){b.hy=Math.max(-.5,Math.min(.5,.7*Math.atan2(camera.position.x,camera.position.z)));b.hx=b.hz=0;b.lid=0}
+ // legs: a weight shift now and then; feelings show in the feet too
+ if(!act&&!asleep&&!onStage()&&!spraying&&!watching&&t>nextShift){shiftLeg=LEGN[Math.random()*4|0];shiftT=t;nextShift=t+4+Math.random()*6}
+ if(t-shiftT<.7&&!asleep){const e=Math.sin((t-shiftT)/.7*Math.PI);b['l'+shiftLeg]+=.32*e;b.hz+=(shiftLeg[1]==='L'?.03:-.03)*e}
+ if(act){const k=(now-act.t0)/act.ms,n=act.name,h=hold(Math.min(1,k),.1,.85);
+  if(n==='determined'){const p=Math.max(0,Math.sin(k*Math.PI*6));b.lFR+=.6*p*h}                     // paws the ground
+  if(n==='panic'){const p=Math.sin(k*Math.PI*14);b.lFL+=.45*Math.max(0,p)*h;b.lFR+=.45*Math.max(0,-p)*h;b.lBL+=.3*Math.max(0,-p)*h;b.lBR+=.3*Math.max(0,p)*h}
+  if(n==='scared'){for(const l of LEGN)b['l'+l]+=.06+.05*Math.sin(t*55+l.charCodeAt(1))*h}       // knees knocking
+  if(n==='pride'){b.lFL+=.55*h}                                                                      // one foot up, proudly
+  if(n==='laugh'){const p=Math.sin(k*Math.PI*10);b.lFL+=.25*Math.max(0,p)*h;b.lFR+=.25*Math.max(0,-p)*h}}
+ if(drink&&drink.jet){const p=Math.sin(t*9);b.lFL+=.4*Math.max(0,p);b.lFR+=.4*Math.max(0,-p)}       // stamping happily under the shower
+ if(legTest)for(const l in legTest)b['l'+l]=legTest[l];
  // umbrella / spray take over the trunk
  umbAmt+=((umbrella&&!spraying?1:0)-umbAmt)*Math.min(1,dt*4);
  {// while the umbrella is up, lift and widen the view so the whole canopy stays on screen
@@ -1085,6 +1117,7 @@ const tick=fix=>{
   rot('head',cur.hx,cur.hy,cur.hz);
   rot('ear.L',0,-cur.eF,cur.eU);rot('ear.R',0,cur.eF,-cur.eU);
   rot('trunk.0',cur.t0,0,0);rot('trunk.1',cur.t1,cur.tw,cur.tr);rot('trunk.2',cur.t2,cur.tw*.6,cur.tr);rot('trunk.3',cur.t3,0,cur.tz);
+  for(const l of LEGN){const a=Math.max(0,Math.min(1.3,cur['l'+l]));rot('leg.'+l+'.0',-.42*a,0,0);rot('leg.'+l+'.1',1.05*a,0,0)}
   rot('tail.0',0,cur.tl*.6,0);rot('tail.1',0,cur.tl*.8,0);
   lids(cur.lid);setFace(cur);updateGaze(dt,t);
  }
@@ -1147,9 +1180,9 @@ onPause.push(on=>{if(on)renderer.setAnimationLoop(null);
  else{const e=clock.elapsedTime;clock.getDelta();clock.elapsedTime=e;renderer.setAnimationLoop(frameLoop)}});   // skip the time that was lost
 if(document.hidden)setPaused(true);
 // test tools, only when run on your own computer
-if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.ellu={keepSmooth,DP,BLOW,BK,bucket,startBlow,stopBlow,get bubbles(){return bubbles},blowAt(k){if(!blow)startBlow();while(blow&&blow.t<k)tick(.033);return blow&&blow.t},startDrink,stopDrink,drinkAt(k){if(!drink)startDrink();while(drink&&drink.t<k)tick(.033);return drink&&drink.t},fk(P,k='tip'){rot('head',P.hx,P.hy,P.hz);rot('trunk.0',P.t0,0,0);rot('trunk.1',P.t1,P.tw,P.tr);rot('trunk.2',P.t2,P.tw*.6,P.tr);rot('trunk.3',P.t3,0,P.tz);spin.rotation.set(0,0,0);pivot.scale.set(1,1,1);pivot.position.set(0,0,0);scene.updateMatrixWorld();return wpt(k).toArray()},T:{camera,controls,scene,renderer},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,mood,sounds:()=>Object.fromEntries([...new Set([...Object.keys(S),...Object.keys(MORE)])].map(n=>[n,pool(n).length])),measure,play,step(n=60){for(let i=0;i<n;i++)tick(.033)},umbrellaNow(on=true){raining=umbrella=on},get rain(){return{drops,env:canopyRect&&canopyRect.env}},bee:beeFly,startRain,storm,lightning,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
+if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.ellu={keepSmooth,fxWhy:()=>({raining,rainAmt,drops:drops.length,splash:splash.length,water:water.length,tears:tears.length,leaves:leaves.length,leafQ,spraying,jet:!!(drink&&drink.jet),crying,panic:!!(act&&act.name==='panic'),bubbles:bubbles.length,bits:bits.length,clean:fxClean}),legs(o){legTest=o},legRot(n,x){rot(n,x,0,0);scene.updateMatrixWorld();const v=new THREE.Vector3();bones[n.replace(/0$/,'1')].b.getWorldPosition(v);return v.toArray().map(q=>+q.toFixed(3))},get bones(){return bones},DP,BLOW,BK,bucket,startBlow,stopBlow,get bubbles(){return bubbles},blowAt(k){if(!blow)startBlow();while(blow&&blow.t<k)tick(.033);return blow&&blow.t},startDrink,stopDrink,drinkAt(k){if(!drink)startDrink();while(drink&&drink.t<k)tick(.033);return drink&&drink.t},fk(P,k='tip'){rot('head',P.hx,P.hy,P.hz);rot('trunk.0',P.t0,0,0);rot('trunk.1',P.t1,P.tw,P.tr);rot('trunk.2',P.t2,P.tw*.6,P.tr);rot('trunk.3',P.t3,0,P.tz);spin.rotation.set(0,0,0);pivot.scale.set(1,1,1);pivot.position.set(0,0,0);scene.updateMatrixWorld();return wpt(k).toArray()},T:{camera,controls,scene,renderer},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,mood,sounds:()=>Object.fromEntries([...new Set([...Object.keys(S),...Object.keys(MORE)])].map(n=>[n,pool(n).length])),measure,play,step(n=60){for(let i=0;i<n;i++)tick(.033)},umbrellaNow(on=true){raining=umbrella=on},get rain(){return{drops,env:canopyRect&&canopyRect.env}},bee:beeFly,startRain,storm,lightning,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
  hungerNow(){clearTimeout(hungerT);hungry=true;hungerAge=0;thought.classList.remove('off');play('rumble');doMove('rumble',1000)},feed,
- pause:setPaused,get state(){return{stormy,blow:blow&&blow.t,bubbles:bubbles.length,popped,drink:drink&&{t:drink.t,level:drink.level,jet:drink.jet},paused,now:performance.now(),audio:ac&&ac.state,timers:timers.size,mood:act&&moods[act.name]?act.name:null,asleep,drowsy,hungry,crying,raining,umbrella,breezy,spraying,watching:!!watching,bones:Object.keys(bones).length,lids:lidRig.length}}};
+ pause:setPaused,get state(){return{legs:LEGN.map(l=>+cur['l'+l].toFixed(2)),stormy,blow:blow&&blow.t,bubbles:bubbles.length,popped,drink:drink&&{t:drink.t,level:drink.level,jet:drink.jet},paused,now:performance.now(),audio:ac&&ac.state,timers:timers.size,mood:act&&moods[act.name]?act.name:null,asleep,drowsy,hungry,crying,raining,umbrella,breezy,spraying,watching:!!watching,bones:Object.keys(bones).length,lids:lidRig.length}}};
 arm();startHunger();
 }
 </script>
