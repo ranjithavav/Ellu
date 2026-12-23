@@ -78,6 +78,10 @@ body.dark{background:radial-gradient(120% 80% at 50% 35%,#2a2347 0%,#15112a 60%,
 h1{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 34px);margin:0;text-align:center;pointer-events:none;
  font:800 clamp(40px,9vh,72px)/1 "Baloo 2",system-ui,sans-serif;color:#fff;-webkit-text-stroke:3px #2a1a10;paint-order:stroke fill;text-shadow:0 4px 0 #2a1a10;transition:color 1.2s}
 .dark h1{color:#cfc6ff}
+h1 span{display:inline-block;position:relative;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;will-change:transform;user-select:none;-webkit-user-select:none}
+h1 span::after{content:"";position:absolute;left:50%;top:52%;width:1.18em;height:1.18em;margin:-.59em 0 0 -.59em;border-radius:50%;opacity:0;transition:opacity .35s;pointer-events:none;
+ background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.95) 0 5%,rgba(255,255,255,.18) 9% 58%,rgba(190,225,255,.45) 70%,rgba(255,255,255,.85) 74%,rgba(255,255,255,0) 77%)}
+h1 span.fly::after{opacity:1}
 #dev{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 12px);margin:0;text-align:center;font:600 13px/1.3 system-ui,sans-serif;color:#2a1a10;opacity:.75;pointer-events:none}
 .dark #dev{color:#fff}
 #load{position:fixed;inset:0;display:grid;place-items:center;font:800 22px "Baloo 2",system-ui,sans-serif;color:#2a1a10;pointer-events:none;transition:opacity .4s}
@@ -132,7 +136,7 @@ h1{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 34px)
   <path d="M-17 -12 l-5 -6" stroke="#6b4a1a" stroke-width="4.5" stroke-linecap="round"/>
  </svg>
 </button>
-<h1>Ellu</h1>
+<h1 id="title" aria-label="Ellu"><span>E</span><span>l</span><span>l</span><span>u</span></h1>
 <p id="dev">Developed by Ranjith A V</p>
 <button id="bulb" aria-label="Light" aria-pressed="true">
  <svg viewBox="0 0 56 96" aria-hidden="true">
@@ -188,10 +192,13 @@ function tone(type,f0,f1,t,d,v,o={}){const c=ac,os=c.createOscillator(),g=c.crea
  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(v,t+Math.min(.04,d/3));g.gain.exponentialRampToValueAtTime(0.0001,t+d);
  if(o.trem){const l=c.createOscillator(),lg=c.createGain();l.frequency.value=o.trem;lg.gain.value=v*.6;l.connect(lg);lg.connect(g.gain);l.start(t);l.stop(t+d)}
  n.connect(g);g.connect(c.destination);os.start(t);os.stop(t+d+.05)}
-function noise(t,d,v,f0,f1){const c=ac,b=c.createBuffer(1,Math.ceil(c.sampleRate*d),c.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;
+// one long hiss made once; each noise plays a slice of it from a random spot (no new random buffer per sound)
+let hissBuf=null;
+function hiss(c){if(!hissBuf){hissBuf=c.createBuffer(1,c.sampleRate*4,c.sampleRate);const a=hissBuf.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}return hissBuf}
+function noise(t,d,v,f0,f1){const c=ac,b=hiss(c);
  const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=b;f.type='bandpass';f.Q.value=2;
  f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(0.0001,t+d);
- s.connect(f);f.connect(g);g.connect(c.destination);s.start(t)}
+ s.connect(f);f.connect(g);g.connect(c.destination);s.start(t,Math.random()*Math.max(0,b.duration-d-.05),d+.02)}
 const r=()=>0.94+Math.random()*.12;
 let trumpetBuf=null;
 onPause.push(on=>{if(ac)(on?ac.suspend():ac.resume()).catch(()=>{})});
@@ -233,7 +240,21 @@ const S={
  curious(t){const k=r();tone('triangle',290*k,330*k,t,.16,.2);tone('triangle',330*k,690*k,t+.22,.42,.24,{vib:6,depth:6})},
  guilt(t){const k=r();tone('sine',520*k,400*k,t,.4,.2,{vib:8,depth:16});tone('sine',430*k,300*k,t+.55,.65,.18,{vib:8,depth:18})},
  click(t){noise(t,.03,.5,3000,2000);tone('square',1800,1100,t,.04,.08)},
+ // funny tones: cartoon spring, rubber duck, bike horn, kazoo, raspberry, wobble, slide whistle, bonk, zip, bloop
+ boing(t){const k=r();tone('sine',170*k,430*k,t,.5,.4,{vib:16,depth:70});tone('triangle',340*k,860*k,t,.32,.08,{vib:16,depth:120})},
+ squeak(t){const k=r();tone('square',1150*k,1550*k,t,.09,.2,{lp:3200});tone('square',1550*k,980*k,t+.11,.13,.2,{lp:3200})},
+ honk(t){for(let i=0;i<2;i++){tone('sawtooth',440,425,t+i*.24,.17,.38,{lp:1500});tone('square',556,548,t+i*.24,.17,.16,{lp:1500})}},
+ kazoo(t){const k=r();tone('sawtooth',310*k,390*k,t,.22,.32,{lp:2600,vib:7,depth:12});tone('sawtooth',390*k,260*k,t+.24,.4,.32,{lp:2600,vib:7,depth:14})},
+ raspberry(t){tone('sawtooth',95,72,t,.6,.3,{lp:900,trem:33});noise(t,.6,.2,600,300)},
+ wobble(t){const k=r();tone('sine',420*k,380*k,t,.65,.3,{vib:9,depth:130})},
+ slideUp(t){tone('sine',320,1500,t,.6,.22,{vib:5,depth:8})},
+ slideDown(t){tone('sine',1500,300,t,.65,.22,{vib:5,depth:8})},
+ bonk(t){tone('sine',760,170,t,.13,.5);tone('triangle',1250,950,t,.07,.14);noise(t,.04,.25,1500,800)},
+ zip(t){tone('sawtooth',280,2600,t,.17,.26,{lp:4200})},
+ bloop(t){const k=.8+Math.random()*.5;tone('sine',300*k,950*k,t,.12,.32)},
 };
+// now and then a touch answers with a funny tone instead of Ellu's voice
+const FUN={head:['squeak','boing','bloop'],trunk:['honk','kazoo','slideUp'],ear:['boing','wobble','zip'],belly:['raspberry','boing','wobble'],feet:['bonk','slideDown','squeak'],tail:['zip','squeak','slideDown']};
 /* Ellu's voice: a throat (buzz) and breath (noise) shaped by a mouth that moves between vowels.
    f pitch, vw mouth shape, e loudness: lists of [when 0..1, value]; vib [speed, depth], rough = growl speed, br = breathiness */
 const VOW={ah:[950,1500,3000],oh:[600,1050,2700],oo:[400,850,2500],ee:[380,2500,3300],eh:[680,2000,2900],mm:[280,900,2200]};
@@ -525,6 +546,7 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('ellu.glb',g=>{
  box=new THREE.Box3().setFromObject(model);
  setupRig();
  model.traverse(o=>{if(o.isMesh&&!/^(Lids|Iris)/.test(o.name))touchable.push(o);else if(o.isMesh)o.castShadow=false});
+ setupPick();
  $('load').classList.add('done');setTimeout(()=>$('load').style.display='none',600);size();
 },e=>{if(e.total)$('pct').textContent=Math.round(e.loaded/e.total*100)+'%';else $('pct').textContent=Math.round(e.loaded/1e6*10)/10+' MB'},
  ()=>{$('load').textContent='Could not load Ellu'});
@@ -534,9 +556,10 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('ellu.glb',g=>{
 function zoneOf(p,obj,hit){
  for(let o=obj;o;o=o.parent){if(/^Nails/.test(o.name))return 'feet';if(/^Lids/.test(o.name))return 'head'}
  // ask the skin which bone moves the touched spot most
- if(hit&&hit.face&&obj.isSkinnedMesh&&obj.geometry.attributes.skinIndex){
+ if(hit&&(hit.face||hit.bone!=null)&&obj.isSkinnedMesh&&obj.geometry.attributes.skinIndex){
   const si=obj.geometry.attributes.skinIndex,sw=obj.geometry.attributes.skinWeight,acc={};
-  for(const v of [hit.face.a,hit.face.b,hit.face.c])for(let k=0;k<4;k++){const w=sw.getComponent(v,k);if(w>0){const n=obj.skeleton.bones[si.getComponent(v,k)].name;acc[n]=(acc[n]||0)+w}}
+  if(hit.bone!=null){const b=obj.skeleton.bones[hit.bone];if(b)acc[b.name]=1}       // from the one-pixel pick
+  else for(const v of [hit.face.a,hit.face.b,hit.face.c])for(let k=0;k<4;k++){const w=sw.getComponent(v,k);if(w>0){const n=obj.skeleton.bones[si.getComponent(v,k)].name;acc[n]=(acc[n]||0)+w}}
   const top=Object.entries(acc).sort((a,b)=>b[1]-a[1])[0];
   if(top){const n=top[0];
    if(/^leg/.test(n)){lastLeg=n.match(/^leg\.?([FB][LR])/)[1];return 'feet'}
@@ -672,26 +695,65 @@ function react(z,ex,ey){
  if(z===same.z&&now-same.t<5000)same.n++;else same={z,n:1};same.t=now;
  if(z==='mouth'){mood('disgust');score=clamp(score-2);return}
  if(same.n===3&&(z==='trunk'||z==='head'||z==='ear'||z==='belly')){same.n=0;mood(z==='trunk'?'determined':'sarcasm');return}
- const x=R[z];stopCry();play(z==='head'&&score>75&&Math.random()<.5?'purr':x.s);doMove(x.m,x.ms);if(x.fx)fx(x.fx,ex,ey);score=clamp(score+x.d);busyFor(x.ms);
+ const x=R[z];stopCry();const fun=FUN[z]&&Math.random()<.35?FUN[z][Math.random()*FUN[z].length|0]:null;
+ play(fun||(z==='head'&&score>75&&Math.random()<.5?'purr':x.s));doMove(x.m,x.ms);if(x.fx)fx(x.fx,ex,ey);score=clamp(score+x.d);busyFor(x.ms);
  if(z==='feet'&&(hurts.length>=2||score<20)){hurts=[];setTimeout(()=>cry(),700)}
 }
 
 /* ---------- touch: tap = react, hold the trunk = spray water ---------- */
 const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let down=null,holdT=null;
+/* finding the touched spot: a ray through Ellu's 80 000 moving (skinned) triangles takes about 0.2 s on a
+   laptop and far longer on a phone, so quick taps froze the page. Instead Ellu alone is drawn into the one
+   pixel under the finger, each spot coloured by the bone that moves it most and by its depth, and that pixel
+   is read back (about a millisecond). The few small parts (nails...) still take an ordinary ray. */
+let pickRT=null,pickMat=null,pickBody=null,pickRest=[];const pickPx=new Uint8Array(4),PICK_FAR=20,_pf=new THREE.Vector3(),_pc=new THREE.Color();
+function setupPick(){
+ pickBody=touchable.filter(o=>o.isSkinnedMesh&&o.geometry.index).sort((a,b)=>b.geometry.index.count-a.geometry.index.count)[0]||null;
+ pickRest=touchable.filter(o=>o!==pickBody);if(!pickBody)return;
+ const g=pickBody.geometry,si=g.attributes.skinIndex,sw=g.attributes.skinWeight,top=new Float32Array(si.count);
+ for(let v=0;v<si.count;v++){let b=0,w=-1;for(let k=0;k<4;k++){const x=sw.getComponent(v,k);if(x>w){w=x;b=si.getComponent(v,k)}}top[v]=b}
+ g.setAttribute('pickBone',new THREE.BufferAttribute(top,1));
+ pickMat=new THREE.MeshBasicMaterial();
+ pickMat.onBeforeCompile=sh=>{
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float pickBone;flat varying float vBone;varying float vDepth;')
+   .replace('#include <project_vertex>','#include <project_vertex>\nvBone=pickBone;vDepth=-mvPosition.z;');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nflat varying float vBone;varying float vDepth;')
+   .replace('#include <dithering_fragment>',`#include <dithering_fragment>
+    float q=floor(clamp(vDepth/${PICK_FAR.toFixed(1)},0.,1.)*65535.);
+    gl_FragColor=vec4((vBone+1.)/255.,floor(q/256.)/255.,mod(q,256.)/255.,1.);`)};
+ pickRT=new THREE.WebGLRenderTarget(1,1);pickBody.layers.enable(5);
+ setTimeout(()=>pickBodyAt(innerWidth/2,innerHeight/2),600)}     // build its shader now, not on the first tap
+function pickBodyAt(x,y){
+ if(!pickRT)return null;
+ const keepMat=pickBody.material,keepRT=renderer.getRenderTarget(),keepAuto=renderer.shadowMap.autoUpdate,keepA=renderer.getClearAlpha(),keepC=renderer.getClearColor(_pc).getHex();
+ camera.setViewOffset(innerWidth,innerHeight,x,y,1,1);camera.layers.set(5);pickBody.material=pickMat;renderer.shadowMap.autoUpdate=false;
+ try{renderer.setRenderTarget(pickRT);renderer.setClearColor(0,0);renderer.clear();renderer.render(scene,camera);renderer.readRenderTargetPixels(pickRT,0,0,1,1,pickPx)}
+ finally{pickBody.material=keepMat;camera.clearViewOffset();camera.layers.set(0);renderer.setRenderTarget(keepRT);renderer.setClearColor(keepC,keepA);renderer.shadowMap.autoUpdate=keepAuto}
+ if(!pickPx[3]||!pickPx[0])return null;
+ const depth=(pickPx[1]*256+pickPx[2])/65535*PICK_FAR,d=ray.ray.direction,f=camera.getWorldDirection(_pf);
+ return{object:pickBody,bone:pickPx[0]-1,distance:depth/Math.max(1e-4,d.dot(f)),point:ray.ray.origin.clone().addScaledVector(d,depth/Math.max(1e-4,d.dot(f)))}}
 function pick(e){if(!model)return null;ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(ptr,camera);
- const hit=ray.intersectObjects(touchable,false)[0];if(!hit)return null;
+ const body=pickBodyAt(e.clientX,e.clientY),small=ray.intersectObjects(pickRest,false)[0];
+ const hit=small&&(!body||small.distance<body.distance)?small:body;if(!hit)return null;
  if(pts.mouth){const z=zoneOf(spin.worldToLocal(hit.point.clone()),hit.object,hit);return(z==='head'||z==='belly')&&hit.point.distanceTo(wpt('mouth'))<H*.18?'mouth':z}
  return zoneOf(spin.worldToLocal(hit.point.clone()),hit.object,hit)}
-canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};clearTimeout(holdT);
- const z=pick(e);if(z==='trunk'&&!asleep&&!onStage())holdT=setTimeout(()=>{if(down){A();startSpray()}},450)});
-canvas.addEventListener('pointermove',e=>{if(down&&!spraying&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>8)clearTimeout(holdT)});
-canvas.addEventListener('pointerup',e=>{
- clearTimeout(holdT);if(spraying){stopSpray();down=null;return}
- if(!down||!model)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;if(moved>8)return; // a drag turns the view
- const z=pick(e);if(!z)return;
- A();if(!trumpetBuf&&ac)loadTrumpet();arm();react(z,e.clientX,e.clientY);
+// every finger on the screen; `down` is the first one. Two fingers together turn or zoom the view, so they don't poke
+const fingers=new Map();let lastPoke=0;
+canvas.addEventListener('pointerdown',e=>{const z=pick(e),f={x:e.clientX,y:e.clientY,z,pinch:fingers.size>0};
+ for(const o of fingers.values())o.pinch=true;fingers.set(e.pointerId,f);
+ if(fingers.size>1){clearTimeout(holdT);return}
+ down=f;clearTimeout(holdT);if(z==='trunk'&&!asleep&&!onStage())holdT=setTimeout(()=>{if(down===f&&!f.pinch){A();startSpray()}},450)});
+canvas.addEventListener('pointermove',e=>{const f=fingers.get(e.pointerId);if(f&&!spraying&&Math.hypot(e.clientX-f.x,e.clientY-f.y)>8){f.moved=true;if(f===down)clearTimeout(holdT)}});
+canvas.addEventListener('pointerup',e=>{const f=fingers.get(e.pointerId);fingers.delete(e.pointerId);if(f===down){down=null;clearTimeout(holdT)}
+ if(spraying){if(!fingers.size)stopSpray();return}
+ if(!f||!model||f.pinch||f.moved||Math.hypot(e.clientX-f.x,e.clientY-f.y)>8)return;   // a drag turns the view
+ const z=f.z;if(!z)return;                                   // the spot found when the finger went down
+ A();if(!trumpetBuf&&ac)loadTrumpet();arm();
+ const now=performance.now();if(now-lastPoke<160){fx('heart',e.clientX,e.clientY,1);return}   // drumming fingers: a heart, not a pile-up of sounds and moves
+ lastPoke=now;react(z,e.clientX,e.clientY);
 });
-for(const ev of['pointercancel','blur'])addEventListener(ev,()=>{clearTimeout(holdT);down=null;stopSpray()});
+for(const ev of['pointercancel','blur'])addEventListener(ev,e=>{if(ev==='pointercancel'){fingers.delete(e.pointerId)}else fingers.clear();
+ if(!fingers.size){clearTimeout(holdT);down=null;stopSpray()}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 let stopHiss=()=>{};
 function startSpray(){if(spraying||asleep||onStage())return;spraying=true;controls.enabled=false;stopCry();play('giggle');stopHiss=loopNoise(3200,1.4,.07,.15);arm()}
@@ -940,6 +1002,30 @@ function blowing(b,dt,t){
  const p=k-(blow.puff??-9);if(p<.4){const e=Math.sin(p/.4*Math.PI);b.t3-=.12*e;b.t2-=.06*e;b.pu+=.1*e}
  b.sL=b.sR=.5;b.eF+=.12*Math.sin(t*5);
 }
+/* ---------- the letters of the name: a tap sends each one floating round the screen in a bubble, then home ---------- */
+const letters=[...document.querySelectorAll('#title span')];let lettersOn=false;
+function floatLetters(){if(lettersOn)return;lettersOn=true;A();play('boing');
+ const T=reduce?2.2:6.5,back=1.4,st=letters.map((el,i)=>{const r=el.getBoundingClientRect();
+  return{el,hx:r.left+r.width/2,hy:r.top+r.height/2,rad:r.height*.62,x:0,y:0,vx:(Math.random()-.5)*(reduce?30:260),vy:-(reduce?20:110+Math.random()*120),ph:Math.random()*6,home:false,i}});
+ for(const o of st)o.el.classList.add('fly');
+ let t0=null,last=null;
+ const step=now=>{if(t0==null){t0=last=now}const k=(now-t0)/1000,dt=Math.min(.05,(now-last)/1000);last=now;let done=0;
+  for(const o of st){
+   if(k<T-back){             // drifting like a bubble: rising, swaying, bouncing off the edges
+    o.vx+=Math.sin(k*1.4+o.ph)*60*dt+wind*120*dt;o.vy+=(-55-o.vy)*.6*dt+Math.cos(k*1.1+o.ph)*40*dt;
+    o.x+=o.vx*dt;o.y+=o.vy*dt;const X=o.hx+o.x,Y=o.hy+o.y;
+    if(X<o.rad){o.x=o.rad-o.hx;o.vx=Math.abs(o.vx)*.8}if(X>innerWidth-o.rad){o.x=innerWidth-o.rad-o.hx;o.vx=-Math.abs(o.vx)*.8}
+    if(Y<o.rad+40){o.y=o.rad+40-o.hy;o.vy=Math.abs(o.vy)*.7}if(Y>innerHeight-o.rad){o.y=innerHeight-o.rad-o.hy;o.vy=-Math.abs(o.vy)}
+    o.fx=o.x;o.fy=o.y}
+   else{                      // gliding home, one after another
+    const q=Math.min(1,Math.max(0,(k-(T-back)-o.i*.12)/(back-.4))),e=q*q*(3-2*q);o.x=o.fx*(1-e);o.y=o.fy*(1-e);
+    if(q>=1&&!o.home){o.home=true;o.el.classList.remove('fly');play('bloop')}if(o.home)done++}
+   const w=o.home?0:Math.sin(k*6+o.ph)*.06,sq=o.home?Math.max(0,1-(k-(T-back)-o.i*.12-(back-.4))/.35):0;
+   o.el.style.transform=`translate(${o.x.toFixed(1)}px,${o.y.toFixed(1)}px) rotate(${(Math.sin(k*2+o.ph)*12*(o.home?0:1)).toFixed(1)}deg) scale(${(1+w+sq*.18).toFixed(3)},${(1-w-sq*.14).toFixed(3)})`}
+  if(done<st.length&&k<T+2)requestAnimationFrame(step);
+  else{for(const o of st){o.el.style.transform='';o.el.classList.remove('fly')}lettersOn=false}};
+ requestAnimationFrame(step)}
+for(const el of letters)el.addEventListener('pointerdown',e=>{e.preventDefault();floatLetters()});
 function popBubble(u,tapped){bubbles.splice(bubbles.indexOf(u),1);
  for(let i=0;i<9;i++){const a=i/9*Math.PI*2+Math.random()*.4,v=60+Math.random()*90;bits.push({x:u.x+Math.cos(a)*u.r*.8,y:u.y+Math.sin(a)*u.r*.8,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:0,r:1.5+Math.random()*2})}
  bits.push({x:u.x,y:u.y,ring:u.r*u.grow,t:0});
@@ -1180,7 +1266,7 @@ onPause.push(on=>{if(on)renderer.setAnimationLoop(null);
  else{const e=clock.elapsedTime;clock.getDelta();clock.elapsedTime=e;renderer.setAnimationLoop(frameLoop)}});   // skip the time that was lost
 if(document.hidden)setPaused(true);
 // test tools, only when run on your own computer
-if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.ellu={keepSmooth,fxWhy:()=>({raining,rainAmt,drops:drops.length,splash:splash.length,water:water.length,tears:tears.length,leaves:leaves.length,leafQ,spraying,jet:!!(drink&&drink.jet),crying,panic:!!(act&&act.name==='panic'),bubbles:bubbles.length,bits:bits.length,clean:fxClean}),legs(o){legTest=o},legRot(n,x){rot(n,x,0,0);scene.updateMatrixWorld();const v=new THREE.Vector3();bones[n.replace(/0$/,'1')].b.getWorldPosition(v);return v.toArray().map(q=>+q.toFixed(3))},get bones(){return bones},DP,BLOW,BK,bucket,startBlow,stopBlow,get bubbles(){return bubbles},blowAt(k){if(!blow)startBlow();while(blow&&blow.t<k)tick(.033);return blow&&blow.t},startDrink,stopDrink,drinkAt(k){if(!drink)startDrink();while(drink&&drink.t<k)tick(.033);return drink&&drink.t},fk(P,k='tip'){rot('head',P.hx,P.hy,P.hz);rot('trunk.0',P.t0,0,0);rot('trunk.1',P.t1,P.tw,P.tr);rot('trunk.2',P.t2,P.tw*.6,P.tr);rot('trunk.3',P.t3,0,P.tz);spin.rotation.set(0,0,0);pivot.scale.set(1,1,1);pivot.position.set(0,0,0);scene.updateMatrixWorld();return wpt(k).toArray()},T:{camera,controls,scene,renderer},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,mood,sounds:()=>Object.fromEntries([...new Set([...Object.keys(S),...Object.keys(MORE)])].map(n=>[n,pool(n).length])),measure,play,step(n=60){for(let i=0;i<n;i++)tick(.033)},umbrellaNow(on=true){raining=umbrella=on},get rain(){return{drops,env:canopyRect&&canopyRect.env}},bee:beeFly,startRain,storm,lightning,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
+if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.ellu={keepSmooth,pick:(x,y)=>pick({clientX:x,clientY:y}),pickBody:(x,y)=>{ptr.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);ray.setFromCamera(ptr,camera);return pickBodyAt(x,y)},floatLetters,fxWhy:()=>({raining,rainAmt,drops:drops.length,splash:splash.length,water:water.length,tears:tears.length,leaves:leaves.length,leafQ,spraying,jet:!!(drink&&drink.jet),crying,panic:!!(act&&act.name==='panic'),bubbles:bubbles.length,bits:bits.length,clean:fxClean}),legs(o){legTest=o},legRot(n,x){rot(n,x,0,0);scene.updateMatrixWorld();const v=new THREE.Vector3();bones[n.replace(/0$/,'1')].b.getWorldPosition(v);return v.toArray().map(q=>+q.toFixed(3))},get bones(){return bones},DP,BLOW,BK,bucket,startBlow,stopBlow,get bubbles(){return bubbles},blowAt(k){if(!blow)startBlow();while(blow&&blow.t<k)tick(.033);return blow&&blow.t},startDrink,stopDrink,drinkAt(k){if(!drink)startDrink();while(drink&&drink.t<k)tick(.033);return drink&&drink.t},fk(P,k='tip'){rot('head',P.hx,P.hy,P.hz);rot('trunk.0',P.t0,0,0);rot('trunk.1',P.t1,P.tw,P.tr);rot('trunk.2',P.t2,P.tw*.6,P.tr);rot('trunk.3',P.t3,0,P.tz);spin.rotation.set(0,0,0);pivot.scale.set(1,1,1);pivot.position.set(0,0,0);scene.updateMatrixWorld();return wpt(k).toArray()},T:{camera,controls,scene,renderer},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,mood,sounds:()=>Object.fromEntries([...new Set([...Object.keys(S),...Object.keys(MORE)])].map(n=>[n,pool(n).length])),measure,play,step(n=60){for(let i=0;i<n;i++)tick(.033)},umbrellaNow(on=true){raining=umbrella=on},get rain(){return{drops,env:canopyRect&&canopyRect.env}},bee:beeFly,startRain,storm,lightning,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
  hungerNow(){clearTimeout(hungerT);hungry=true;hungerAge=0;thought.classList.remove('off');play('rumble');doMove('rumble',1000)},feed,
  pause:setPaused,get state(){return{legs:LEGN.map(l=>+cur['l'+l].toFixed(2)),stormy,blow:blow&&blow.t,bubbles:bubbles.length,popped,drink:drink&&{t:drink.t,level:drink.level,jet:drink.jet},paused,now:performance.now(),audio:ac&&ac.state,timers:timers.size,mood:act&&moods[act.name]?act.name:null,asleep,drowsy,hungry,crying,raining,umbrella,breezy,spraying,watching:!!watching,bones:Object.keys(bones).length,lids:lidRig.length}}};
 arm();startHunger();
