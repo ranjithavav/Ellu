@@ -109,6 +109,12 @@ h1 span.fly::after{opacity:1}
 .ant .la{animation:leg .22s linear infinite alternate}.ant .lb{animation:leg .22s linear infinite alternate-reverse}
 @keyframes leg{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
 .ant line{transform-box:fill-box;transform-origin:50% 0}
+.ant{pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ant::before{content:"";position:absolute;inset:-14px -10px}          /* a bigger spot to tap than the tiny ant */
+.ant svg{transition:transform .25s}
+.ant.dead{pointer-events:none;transition:opacity .6s .9s;opacity:0}
+.ant.dead svg{transform:translateY(3px) scaleY(-1)}                     /* on its back */
+.ant.dead .la,.ant.dead .lb{animation-duration:.07s;animation-iteration-count:12}
 /* hunger thought bubble */
 #thought{position:fixed;left:0;top:0;width:96px;height:96px;z-index:4;border:0;padding:0;background:none;cursor:pointer;transition:opacity .35s;-webkit-tap-highlight-color:transparent}
 #thought.off{opacity:0;pointer-events:none}
@@ -252,7 +258,16 @@ const S={
  bonk(t){tone('sine',760,170,t,.13,.5);tone('triangle',1250,950,t,.07,.14);noise(t,.04,.25,1500,800)},
  zip(t){tone('sawtooth',280,2600,t,.17,.26,{lp:4200})},
  bloop(t){const k=.8+Math.random()*.5;tone('sine',300*k,950*k,t,.12,.32)},
+ squish(t){noise(t,.09,.5,1800,500);tone('sine',260,90,t,.1,.3)},
+ fizzle(t){tone('sawtooth',430,95,t,.8,.42,{lp:1400,vib:24,depth:40});noise(t+.65,.12,.3,900,300)},
 };
+// a few words in a little voice (the browser's own speech); if the browser has none, Ellu hums the tune of them
+function say(text,hum,o={}){
+ const sp=window.speechSynthesis;
+ if(sp&&window.SpeechSynthesisUtterance){try{sp.cancel();const u=new SpeechSynthesisUtterance(text);
+  const v=sp.getVoices().filter(x=>/^en/i.test(x.lang));if(v.length)u.voice=v.find(x=>/female|zira|samantha|google us/i.test(x.name))||v[0];
+  u.lang=u.voice?u.voice.lang:'en-US';u.pitch=o.pitch||1.8;u.rate=o.rate||1.05;u.volume=1;sp.speak(u);return}catch(e){}}
+ play(hum)}
 // now and then a touch answers with a funny tone instead of Ellu's voice
 const FUN={head:['squeak','boing','bloop'],trunk:['honk','kazoo','slideUp'],ear:['boing','wobble','zip'],belly:['raspberry','boing','wobble'],feet:['bonk','slideDown','squeak'],tail:['zip','squeak','slideDown']};
 /* Ellu's voice: a throat (buzz) and breath (noise) shaped by a mouth that moves between vowels.
@@ -317,6 +332,9 @@ const MORE={
  hiccup:[t=>{voice(t,.11,{f:[[0,380],[1,820]],vw:[[0,'eh']],v:.4});voice(t+.75,.1,{f:[[0,360],[1,760]],vw:[[0,'eh']],v:.34});voice(t+1.1,.6,{f:[[0,330],[1,190]],vw:[[0,'oh'],[1,'mm']],br:.75,v:.28})}],
  purr:[t=>voice(t,1.5,{f:[[0,95],[.5,112],[1,90]],vw:[[0,'mm'],[.5,'oo'],[1,'mm']],rough:21,v:.6,e:[[.2,1],[.75,.9],[1,0]]})],
  coo:[t=>voice(t,.6,{f:[[0,360],[.4,480],[1,400]],vw:[[0,'mm'],[.4,'oo'],[1,'mm']],vib:[6,8],v:.32}),t=>{voice(t,.22,{f:[[0,400],[1,460]],vw:[[0,'oo']],v:.3});voice(t+.3,.4,{f:[[0,520],[1,420]],vw:[[0,'oo'],[1,'mm']],v:.3})},t=>voice(t,.8,{f:[[0,180],[.5,230],[1,190]],vw:[[0,'mm']],rough:18,v:.42})],
+ ayyo:[t=>{voice(t,.8,{f:[[0,860],[.3,1020],[.5,940],[1,560]],vw:[[0,'ah'],[.35,'ee'],[.55,'ee'],[.72,'oh'],[1,'oh']],size:1.35,vib:[9,22],v:.21})},
+  t=>{voice(t,.22,{f:[[0,900],[1,1050]],vw:[[0,'ah'],[1,'ee']],size:1.4,v:.21});voice(t+.24,.55,{f:[[0,1000],[.3,880],[1,520]],vw:[[0,'ee'],[.3,'oh'],[1,'oo']],size:1.4,vib:[10,26],v:.21})}],
+ thanks:[t=>{voice(t,.3,{f:[[0,440],[1,520]],vw:[[0,'eh'],[.6,'ah'],[1,'mm']],v:.4});voice(t+.36,.45,{f:[[0,560],[.4,620],[1,480]],vw:[[0,'ee'],[.3,'oo'],[1,'oo']],v:.4})}],
  yum:[t=>{voice(t,.55,{f:[[0,320],[.5,420],[1,300]],vw:[[0,'mm']],v:.46});voice(t+.62,.6,{f:[[0,360],[.4,540],[1,380]],vw:[[0,'mm'],[.4,'ah'],[1,'mm']],v:.4})}],
 };
 // measured so that every sound lands at a fitting loudness (soft feelings quieter, alarm and anger louder)
@@ -800,10 +818,12 @@ function ants(){
  const fy=floorY(),y=Math.max(fy-10,Math.min(Hh-135,fy+Math.random()*40)),sp=(70+Math.random()*60)*(W<500?.8:1);
  const list=[];
  for(let i=0;i<n;i++){const a=document.createElement('div');a.className='ant';a.innerHTML=antSVG;antsBox.appendChild(a);
-  list.push({el:a,x:dir>0?-30-i*30:W+30+i*30,ph:Math.random()*6})}
+  const o={el:a,x:dir>0?-30-i*30:W+30+i*30,ph:Math.random()*6};list.push(o);
+  a.addEventListener('pointerdown',e=>{e.stopPropagation();if(o.dead)return;o.dead=true;A();a.classList.add('dead');   // squashed: "ayyo!"
+   play('squish');setTimeout(()=>play('ayyo'),90);fx('star',o.x+13,o.yy+4,2);setTimeout(()=>a.remove(),1700)})}
  let last=performance.now(),seen=false;
  (function step(now){const dt=Math.min(.05,(now-last)/1000);last=now;let lead=null,alive=0;
-  for(const a of list){a.x+=dir*sp*dt;a.ph+=dt*9;
+  for(const a of list){if(a.dead)continue;a.x+=dir*sp*dt;a.ph+=dt*9;
    const yy=y+Math.sin(a.ph)*2.5+Math.sin(a.x/60)*6;a.yy=yy;
    a.el.style.transform=`translate(${a.x}px,${yy}px) scaleX(${dir})`;
    if(dir>0?a.x<W+30:a.x>-60)alive++;
@@ -814,7 +834,7 @@ function ants(){
    if(!seen&&!busy()&&!hungry){seen=true;mood('curious')}}
   else if(watching&&!lead)watching=null;
   if(alive)requestAnimationFrame(step);
-  else{list.forEach(a=>a.el.remove());watching=null;arm();nextAnts()}
+  else{list.forEach(a=>{if(!a.dead)a.el.remove()});watching=null;arm();nextAnts()}
  })(last);
 }
 let antsT=0;function nextAnts(ms=8000+Math.random()*12000){clearTimeout(antsT);antsT=setTimeout(ants,ms)}
@@ -1065,7 +1085,7 @@ let breezeT=0;function nextBreeze(ms){clearTimeout(breezeT);breezeT=setTimeout(b
 nextBreeze(15000+Math.random()*10000);
 
 /* ---------- honeybee: flies in, circles Ellu's head, flies off (with a buzz) ---------- */
-let beeOn=false;
+let beeOn=false,beeDown=null;
 const bee=new THREE.Group();bee.visible=false;scene.add(bee);const beeWings=[];
 function buildBee(){
  const u=H*.034;bee.clear();beeWings.length=0;
@@ -1115,16 +1135,25 @@ function beeFly(){
  const centre=()=>{wpt(pts.crown?'crown':'headTop',_bc);_bc.y-=H*.15};
  centre();
  const S=new THREE.Vector3(_bc.x+dir*H*2.4,_bc.y+H*.5,_bc.z+H*.5),E0=new THREE.Vector3(-dir*H*2.6,H*.6,H*.2);
- const buzz=buzzStart();const t0=performance.now();let said=false,prev=null;
+ const buzz=buzzStart();const t0=performance.now();let said=false,prev=null,lastT=0;beeDown=null;
+ const end=()=>{bee.visible=false;bee.scale.setScalar(1);beeOn=false;beeDown=null;watching=null;if(buzz)buzz.stop()};
  (function step(){
-  const t=(performance.now()-t0)/1000;centre();
+  const t=(performance.now()-t0)/1000,dt=Math.min(.05,t-lastT);lastT=t;centre();
+  if(beeDown){                // tapped: it tumbles down, lands on its back, and is gone
+   const b=beeDown;b.t+=dt;
+   if(!b.landed){b.v.y-=H*3.2*dt;bee.position.addScaledVector(b.v,dt);bee.rotation.x+=7*dt;bee.rotation.z+=4*dt;
+    if(bee.position.y<=H*.03){bee.position.y=H*.03;b.landed=b.t;bee.rotation.set(Math.PI,bee.rotation.y,0);play('thud');const p=scr(bee.position);fx('star',p.x,p.y,3)}}
+   for(const w of beeWings)w.rotation.z=w.userData.sx*.15;
+   if(b.landed&&b.t-b.landed>.9)bee.scale.setScalar(Math.max(.01,1-(b.t-b.landed-.9)/.5));
+   if(b.landed&&b.t-b.landed>1.4){end();arm();nextBee(40000+Math.random()*35000);return}
+   requestAnimationFrame(step);return}
   if(t<tIn){const k=t/tIn,e=k*k*(3-2*k);const P0=ring(a0,new THREE.Vector3()),T0=tang(a0,new THREE.Vector3());
    bez(S,_bq.copy(S).lerp(P0,.45).add(_bt.set(0,H*.25,0)),P0.clone().addScaledVector(T0,-rx*.9),P0,e,_bp)}
   else if(t<tIn+tOrb){const k=(t-tIn)/tOrb;ring(a0+sg*Math.PI*2*loops*k,_bp);
    if(!said&&!busy()){said=true;if(Math.random()<.45)mood('panic');else play('hmm')}}
   else if(t<tIn+tOrb+tOut){const k=(t-tIn-tOrb)/tOut,e=k*k;const P1=ring(a1,new THREE.Vector3()),T1=tang(a1,new THREE.Vector3());
    const E=_bt.copy(_bc).add(E0);bez(P1,P1.clone().addScaledVector(T1,rx*1.1),_bq.copy(P1).lerp(E,.6).add(new THREE.Vector3(0,H*.2,0)),E,e,_bp)}
-  else{bee.visible=false;beeOn=false;watching=null;if(buzz)buzz.stop();
+  else{end();
    if(!asleep&&!busy()){play('giggle');doMove('nod',1300)}arm();nextBee(40000+Math.random()*35000);return}
   _bp.x+=Math.sin(t*7.1)*H*.012;_bp.y+=Math.sin(t*9.3+1)*H*.014;_bp.z+=Math.sin(t*6.3+2)*H*.012;   // a bee never flies straight
   if(prev){_bv.subVectors(_bp,prev);if(_bv.lengthSq()>1e-10){_bt.copy(_bp).add(_bv);bee.lookAt(_bt)}}
@@ -1135,6 +1164,13 @@ function beeFly(){
    buzz.set(.11*Math.min(1.4,2.2/Math.max(.4,d)),Math.max(-1,Math.min(1,sp.x/innerWidth*2-1)),Math.max(.85,Math.min(1.18,1+vr*.06)))}
   requestAnimationFrame(step)})();
 }
+// a tap on the bee knocks it out of the air; Ellu, saved from it, says thank you
+function hitBee(e){if(!beeOn||beeDown||!bee.visible)return false;const p=scr(bee.position);
+ const r=Math.max(36,Math.abs(scr(_bq.copy(bee.position).addScaledVector(camera.up,H*.07)).y-p.y)*1.4);   // the bee is small: a generous spot
+ if(Math.hypot(e.clientX-p.x,e.clientY-p.y)>r)return false;
+ A();beeDown={t:0,v:new THREE.Vector3(0,H*.4,0),landed:0};watching=null;play('fizzle');
+ setTimeout(()=>{if(asleep)return;stopCry();doMove('nod',1300);busyFor(1400);fx('heart',p.x,p.y,3);say('Thank you!','thanks')},650);return true}
+addEventListener('pointerdown',e=>{if(e.target===canvas&&hitBee(e))e.stopImmediatePropagation()},true);
 let beeT=0;function nextBee(ms){clearTimeout(beeT);beeT=setTimeout(beeFly,ms)}
 nextBee(25000+Math.random()*15000);
 
@@ -1266,7 +1302,7 @@ onPause.push(on=>{if(on)renderer.setAnimationLoop(null);
  else{const e=clock.elapsedTime;clock.getDelta();clock.elapsedTime=e;renderer.setAnimationLoop(frameLoop)}});   // skip the time that was lost
 if(document.hidden)setPaused(true);
 // test tools, only when run on your own computer
-if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.ellu={keepSmooth,pick:(x,y)=>pick({clientX:x,clientY:y}),pickBody:(x,y)=>{ptr.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);ray.setFromCamera(ptr,camera);return pickBodyAt(x,y)},floatLetters,fxWhy:()=>({raining,rainAmt,drops:drops.length,splash:splash.length,water:water.length,tears:tears.length,leaves:leaves.length,leafQ,spraying,jet:!!(drink&&drink.jet),crying,panic:!!(act&&act.name==='panic'),bubbles:bubbles.length,bits:bits.length,clean:fxClean}),legs(o){legTest=o},legRot(n,x){rot(n,x,0,0);scene.updateMatrixWorld();const v=new THREE.Vector3();bones[n.replace(/0$/,'1')].b.getWorldPosition(v);return v.toArray().map(q=>+q.toFixed(3))},get bones(){return bones},DP,BLOW,BK,bucket,startBlow,stopBlow,get bubbles(){return bubbles},blowAt(k){if(!blow)startBlow();while(blow&&blow.t<k)tick(.033);return blow&&blow.t},startDrink,stopDrink,drinkAt(k){if(!drink)startDrink();while(drink&&drink.t<k)tick(.033);return drink&&drink.t},fk(P,k='tip'){rot('head',P.hx,P.hy,P.hz);rot('trunk.0',P.t0,0,0);rot('trunk.1',P.t1,P.tw,P.tr);rot('trunk.2',P.t2,P.tw*.6,P.tr);rot('trunk.3',P.t3,0,P.tz);spin.rotation.set(0,0,0);pivot.scale.set(1,1,1);pivot.position.set(0,0,0);scene.updateMatrixWorld();return wpt(k).toArray()},T:{camera,controls,scene,renderer},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,mood,sounds:()=>Object.fromEntries([...new Set([...Object.keys(S),...Object.keys(MORE)])].map(n=>[n,pool(n).length])),measure,play,step(n=60){for(let i=0;i<n;i++)tick(.033)},umbrellaNow(on=true){raining=umbrella=on},get rain(){return{drops,env:canopyRect&&canopyRect.env}},bee:beeFly,startRain,storm,lightning,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
+if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname))window.ellu={keepSmooth,beePos:()=>bee.visible?scr(bee.position):null,say,pick:(x,y)=>pick({clientX:x,clientY:y}),pickBody:(x,y)=>{ptr.set(x/innerWidth*2-1,-(y/innerHeight)*2+1);ray.setFromCamera(ptr,camera);return pickBodyAt(x,y)},floatLetters,fxWhy:()=>({raining,rainAmt,drops:drops.length,splash:splash.length,water:water.length,tears:tears.length,leaves:leaves.length,leafQ,spraying,jet:!!(drink&&drink.jet),crying,panic:!!(act&&act.name==='panic'),bubbles:bubbles.length,bits:bits.length,clean:fxClean}),legs(o){legTest=o},legRot(n,x){rot(n,x,0,0);scene.updateMatrixWorld();const v=new THREE.Vector3();bones[n.replace(/0$/,'1')].b.getWorldPosition(v);return v.toArray().map(q=>+q.toFixed(3))},get bones(){return bones},DP,BLOW,BK,bucket,startBlow,stopBlow,get bubbles(){return bubbles},blowAt(k){if(!blow)startBlow();while(blow&&blow.t<k)tick(.033);return blow&&blow.t},startDrink,stopDrink,drinkAt(k){if(!drink)startDrink();while(drink&&drink.t<k)tick(.033);return drink&&drink.t},fk(P,k='tip'){rot('head',P.hx,P.hy,P.hz);rot('trunk.0',P.t0,0,0);rot('trunk.1',P.t1,P.tw,P.tr);rot('trunk.2',P.t2,P.tw*.6,P.tr);rot('trunk.3',P.t3,0,P.tz);spin.rotation.set(0,0,0);pivot.scale.set(1,1,1);pivot.position.set(0,0,0);scene.updateMatrixWorld();return wpt(k).toArray()},T:{camera,controls,scene,renderer},look(k,o){controls.minDistance=0;const t=wpt(k);camera.position.set(t.x+o[0],t.y+o[1],t.z+o[2]);controls.target.copy(t);controls.update()},view(p,t){camera.position.set(...p);controls.target.set(...t);controls.update()},setLid(v){lidOv=v},doMove,mood,sounds:()=>Object.fromEntries([...new Set([...Object.keys(S),...Object.keys(MORE)])].map(n=>[n,pool(n).length])),measure,play,step(n=60){for(let i=0;i<n;i++)tick(.033)},umbrellaNow(on=true){raining=umbrella=on},get rain(){return{drops,env:canopyRect&&canopyRect.env}},bee:beeFly,startRain,storm,lightning,stopRain,breeze,ants,cry,startSpray,stopSpray,sleep,wake,
  hungerNow(){clearTimeout(hungerT);hungry=true;hungerAge=0;thought.classList.remove('off');play('rumble');doMove('rumble',1000)},feed,
  pause:setPaused,get state(){return{legs:LEGN.map(l=>+cur['l'+l].toFixed(2)),stormy,blow:blow&&blow.t,bubbles:bubbles.length,popped,drink:drink&&{t:drink.t,level:drink.level,jet:drink.jet},paused,now:performance.now(),audio:ac&&ac.state,timers:timers.size,mood:act&&moods[act.name]?act.name:null,asleep,drowsy,hungry,crying,raining,umbrella,breezy,spraying,watching:!!watching,bones:Object.keys(bones).length,lids:lidRig.length}}};
 arm();startHunger();
